@@ -1,0 +1,1 @@
+{"description":"GPS Camera: take a photo and stamp it with location, address, date and time.","engines":{"node":">=18"},"name":"gps-camera","private":true,"scripts":{"start":"node server.js"},"version":"1.0.0"}

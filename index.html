@@ -1,0 +1,2270 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="dark" />
+<link rel="icon" href="data:," />
+<title>GPS Camera</title>
+<style>
+  * { box-sizing: border-box; }
+  :root{
+    --bg:#0a0e0d; --panel:#141a18; --panel2:#1b2320; --line:#2a3531;
+    --text:#f2f5f3; --muted:#a7b5ae; --accent:#1fce8a; --accent-dark:#0b3d28;
+    --red:#ff3b30; --amber:#ffb340; --radius:16px;
+  }
+  html{ -webkit-text-size-adjust:100%; }
+  body{
+    margin:0; background:var(--bg); color:var(--text);
+    font-family: ui-sans-serif, system-ui, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    padding-bottom:max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px));
+  }
+  button, input { font:inherit; }
+  button{ cursor:pointer; }
+  button:disabled{ cursor:not-allowed; opacity:.45; }
+  .hide{ display:none !important; }
+  .app{
+    max-width:1180px; margin:0 auto; padding:14px 14px 34px;
+    display:grid; grid-template-columns:minmax(0,540px) minmax(0,1fr);
+    gap:22px; align-items:start;
+  }
+  .stage-wrap{ position:sticky; top:14px; }
+  .stage{
+    position:relative; width:min(100%, calc((100dvh - 28px) * .75));
+    aspect-ratio:3/4; margin:0 auto; overflow:hidden;
+    background:#101613; border:1px solid var(--line); border-radius:22px;
+    container-type:inline-size;
+  }
+  .stage video{ position:absolute; inset:0; width:100%; height:100%; object-fit:cover; display:none; background:#000; }
+  .stage video.on{ display:block; }
+  .stage video.mirror{ transform:scaleX(-1); }
+  .placeholder{
+    position:absolute; inset:0; display:flex; flex-direction:column;
+    align-items:center; text-align:center;
+    padding:7cqw 6cqw 34cqw; gap:2.2cqw; justify-content:flex-start;
+    background:radial-gradient(120% 70% at 50% 0%, #1d2a24 0%, #101613 60%);
+  }
+  .placeholder .big-icon{
+    width:12.5cqw; height:12.5cqw; max-width:64px; max-height:64px; flex:none;
+    border-radius:26%; background:var(--accent-dark); color:var(--accent);
+    display:flex; align-items:center; justify-content:center;
+  }
+  .placeholder .big-icon svg{ width:58%; height:58%; }
+  .placeholder h1{ font-size:6.2cqw; margin:0; letter-spacing:-.01em; }
+  .placeholder p{ margin:0; color:var(--muted); font-size:3.65cqw; line-height:1.45; max-width:36ch; }
+  .placeholder .cam-error{
+    display:none; color:#ffd9d6; background:rgba(255,59,48,.14);
+    border:1px solid rgba(255,59,48,.45); border-radius:12px;
+    padding:3cqw 4cqw; font-size:3.7cqw; line-height:1.45; text-align:left;
+    white-space:pre-line; max-height:25cqw; overflow-y:auto;
+  }
+  .placeholder .cam-error.show{ display:block; }
+  .placeholder:has(.cam-error.show) .big-icon,
+  .placeholder:has(.cam-error.show) > p{ display:none; }
+  .placeholder-actions{ display:grid; grid-template-columns:1fr 1fr; gap:8px; width:100%; }
+  .placeholder-actions .btn{ min-width:0; padding:8px 6px; font-size:14px; }
+  .placeholder-actions .btn svg{ width:17px; height:17px; }
+  .placeholder-actions .btn.wide{ grid-column:1 / -1; min-height:56px; font-size:16.5px; }
+  .placeholder-actions .btn.primary.wide svg{ width:22px; height:22px; }
+  .mock-indicator{
+    position:absolute; top:12.5cqw; left:3cqw; z-index:5; display:none;
+    background:var(--amber); color:#241a02; font-weight:800; letter-spacing:.04em;
+    border-radius:999px; padding:1.6cqw 3.4cqw; font-size:3.4cqw;
+    box-shadow:0 2px 12px rgba(0,0,0,.45);
+  }
+  .mock-indicator.show{ display:block; }
+  .btn{
+    display:inline-flex; align-items:center; justify-content:center; gap:8px;
+    min-height:48px; padding:10px 18px; border-radius:999px;
+    border:1px solid var(--line); background:var(--panel2); color:var(--text);
+    font-weight:600; font-size:15px; text-decoration:none; text-align:center;
+  }
+  .btn svg{ width:19px; height:19px; flex:none; }
+  .btn.primary{ background:var(--accent); border-color:var(--accent); color:#04240f; }
+  .btn.primary:active{ background:#17b878; }
+  .btn.danger{ color:#ff8a84; border-color:rgba(255,59,48,.5); }
+  .btn.small{ min-height:44px; padding:8px 14px; font-size:14px; }
+  .gps-pill{
+    position:absolute; top:3cqw; left:3cqw; z-index:5;
+    display:inline-flex; align-items:center; gap:2cqw;
+    background:rgba(0,0,0,.62); color:#fff; border-radius:999px;
+    padding:1.8cqw 3.4cqw; font-size:3.4cqw; font-weight:600;
+    backdrop-filter:blur(4px); max-width:78%;
+  }
+  .gps-pill .dot{ width:2.6cqw; height:2.6cqw; min-width:9px; min-height:9px; border-radius:50%; background:var(--amber); flex:none; }
+  .gps-pill.locked .dot{ background:var(--accent); }
+  .gps-pill.bad .dot{ background:var(--red); }
+  .gps-pill.searching .dot{ animation:pulse 1.2s ease-in-out infinite; }
+  @keyframes pulse{ 50%{ opacity:.35; } }
+  @media (prefers-reduced-motion: reduce){ .gps-pill.searching .dot{ animation:none; } }
+  .switch-btn{
+    position:absolute; top:3cqw; right:3cqw; z-index:5;
+    width:12cqw; height:12cqw; min-width:44px; min-height:44px; max-width:56px; max-height:56px;
+    border-radius:50%; border:none; background:rgba(0,0,0,.62); color:#fff;
+    display:none; align-items:center; justify-content:center; backdrop-filter:blur(4px);
+  }
+  .switch-btn.show{ display:flex; }
+  .switch-btn svg{ width:55%; height:55%; }
+  .stamp{
+    position:absolute; left:3cqw; right:3cqw; bottom:3cqw; z-index:4;
+    display:flex; align-items:flex-end; gap:2.5cqw; pointer-events:none;
+  }
+  .stamp-map{ width:27cqw; flex:none; }
+  .stamp-map canvas{
+    display:block; width:100%; aspect-ratio:1/1; border-radius:2.2cqw;
+    background:#26302b; box-shadow:0 2px 14px rgba(0,0,0,.45);
+  }
+  .stamp-panel-wrap{ position:relative; flex:1; min-width:0; }
+  .stamp-badge{
+    position:absolute; right:0; bottom:calc(100% + 1.4cqw);
+    display:inline-flex; align-items:center; gap:1.4cqw;
+    background:rgba(0,0,0,.72); color:#fff; border-radius:1.6cqw;
+    padding:1.1cqw 2.2cqw; font-size:2.7cqw; font-weight:600; white-space:nowrap;
+  }
+  .stamp-badge svg{ width:3.4cqw; height:3.4cqw; color:var(--accent); }
+  .stamp-panel{
+    background:rgba(0,0,0,.62); border-radius:2.2cqw; color:#fff;
+    padding:2.6cqw 2.8cqw; box-shadow:0 2px 14px rgba(0,0,0,.35);
+  }
+  .stamp-panel .headline{
+    font-size:4.05cqw; font-weight:700; line-height:1.18; letter-spacing:-.01em;
+    display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;
+  }
+  .stamp-panel .line{
+    font-size:2.72cqw; line-height:1.34; margin-top:.5cqw; letter-spacing:-.01em;
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+  }
+  .stamp-panel .address{
+    white-space:normal; display:-webkit-box; -webkit-line-clamp:2;
+    -webkit-box-orient:vertical; overflow:hidden;
+  }
+  .side{ display:flex; flex-direction:column; gap:16px; min-width:0; }
+  .banner{
+    display:none; gap:12px; align-items:flex-start;
+    background:#0d2b1e; border:1px solid #1f6b4a; border-radius:var(--radius);
+    padding:14px 16px;
+  }
+  .banner.show{ display:flex; }
+  .banner .banner-icon{ color:var(--accent); flex:none; margin-top:2px; }
+  .banner .banner-icon svg{ width:22px; height:22px; display:block; }
+  .banner h2{ margin:0 0 4px; font-size:15.5px; }
+  .banner p{ margin:0; color:#c9ddd2; font-size:13.5px; line-height:1.55; }
+  .banner .banner-close{
+    margin-left:auto; flex:none; width:36px; height:36px; border-radius:50%;
+    border:1px solid #2a5c45; background:transparent; color:#c9ddd2; font-size:17px; line-height:1;
+  }
+  .shutter-row{ display:grid; grid-template-columns:1fr auto 1fr; align-items:center; padding:4px 6px 0; }
+  .shutter-row .round-btn:first-child{ justify-self:start; }
+  .shutter-row .round-btn:last-child{ justify-self:end; }
+  .round-btn{
+    position:relative; width:56px; height:56px; border-radius:50%;
+    border:1px solid var(--line); background:var(--panel2); color:var(--text);
+    display:flex; align-items:center; justify-content:center;
+  }
+  .round-btn svg{ width:26px; height:26px; }
+  .round-btn .count{
+    position:absolute; top:-4px; right:-4px; min-width:22px; height:22px;
+    padding:0 5px; border-radius:999px; background:var(--accent); color:#04240f;
+    font-size:12px; font-weight:700; display:none; align-items:center; justify-content:center;
+  }
+  .round-btn .count.show{ display:flex; }
+  .shutter{
+    width:84px; height:84px; border-radius:50%; flex:none;
+    border:5px solid #e8efec; background:var(--accent);
+    box-shadow:0 0 0 3px var(--bg), 0 6px 22px rgba(0,0,0,.5);
+  }
+  .shutter:active{ transform:scale(.96); }
+  .shutter:disabled{ background:#3a4540; border-color:#5a6760; }
+  .shutter-label{ text-align:center; color:var(--muted); font-size:13px; margin:8px 0 0; line-height:1.5; }
+  .card{ background:var(--panel); border:1px solid var(--line); border-radius:var(--radius); padding:16px; }
+  .card h2{ margin:0 0 10px; font-size:16px; }
+  .card .card-intro{ color:var(--muted); font-size:13.5px; line-height:1.55; margin:0 0 14px; }
+  .field label{ display:block; font-size:13px; font-weight:600; color:var(--muted); margin-bottom:6px; }
+  .field input{
+    width:100%; min-height:48px; border-radius:12px; border:1px solid var(--line);
+    background:var(--panel2); color:var(--text); padding:10px 14px; font-size:16px;
+  }
+  .field input:focus{ outline:2px solid var(--accent); outline-offset:1px; }
+  .field .hint, .hint{ font-size:12.5px; color:var(--muted); margin-top:6px; line-height:1.5; }
+  .action-row{ display:flex; gap:10px; flex-wrap:wrap; }
+  .action-row .btn{ flex:1 1 150px; }
+  .action-row .btn.primary.wide{ flex:1 1 100%; min-height:58px; font-size:16.5px; }
+  .action-row .btn.primary.wide svg{ width:22px; height:22px; }
+  .status-grid{ display:grid; grid-template-columns:auto 1fr; gap:6px 14px; font-size:14px; margin:0; }
+  .status-grid dt{ color:var(--muted); }
+  .status-grid dd{ margin:0; font-weight:600; overflow-wrap:anywhere; }
+  /* Working photo */
+  .working-card{ display:none; }
+  .working-card.show{ display:block; }
+  .working-head{ display:flex; align-items:baseline; justify-content:space-between; gap:12px; margin-bottom:12px; }
+  .working-head h2{ margin:0; }
+  .working-head .draft-tag{
+    flex:none; background:var(--accent-dark); color:var(--accent);
+    font-size:11px; font-weight:800; letter-spacing:.05em;
+    border-radius:999px; padding:3px 9px;
+  }
+  .working-card img.photo{
+    display:block; width:100%; max-height:62dvh; object-fit:contain;
+    border-radius:14px; background:#000;
+  }
+  .working-meta{ color:var(--muted); font-size:13.5px; line-height:1.55; margin:12px 2px; overflow-wrap:anywhere; }
+  .working-meta strong{ color:var(--text); }
+  .btn-grid{ display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .btn-grid .wide{ grid-column:1 / -1; }
+  /* Location / manual search */
+  .loc-divider{ display:flex; align-items:center; gap:12px; margin:18px 0 14px; color:var(--muted); font-size:12.5px; font-weight:700; letter-spacing:.04em; }
+  .loc-divider::before, .loc-divider::after{ content:""; flex:1; height:1px; background:var(--line); }
+  .search-results{ display:flex; flex-direction:column; gap:8px; margin-top:10px; }
+  .search-result{
+    text-align:left; border:1px solid var(--line); background:var(--panel2); color:var(--text);
+    border-radius:12px; padding:11px 14px; min-height:48px; width:100%;
+  }
+  .search-result:active{ border-color:var(--accent); }
+  .search-result .r-head{ font-weight:700; font-size:14.5px; line-height:1.35; }
+  .search-result .r-addr{ color:var(--muted); font-size:12.5px; line-height:1.45; margin-top:2px; overflow-wrap:anywhere; }
+  .search-status{ font-size:13px; color:var(--muted); line-height:1.5; margin:8px 0 0; }
+  .manual-grid{ display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-top:14px; }
+  .manual-status{ font-size:13.5px; color:var(--muted); line-height:1.55; margin:12px 0 0; }
+  .manual-status strong{ color:var(--accent); }
+  details.howto summary, details.dev summary{
+    cursor:pointer; font-weight:700; font-size:15px; min-height:32px;
+    display:flex; align-items:center; gap:8px;
+  }
+  details.howto ol{ margin:10px 0 4px; padding-left:20px; line-height:1.65; font-size:14.5px; color:#d7dfda; }
+  details.howto p{ font-size:13px; color:var(--muted); line-height:1.55; margin:10px 0 0; }
+  details.dev summary .mock-tag{
+    display:none; background:var(--amber); color:#241a02; font-size:11px;
+    font-weight:800; letter-spacing:.05em; border-radius:999px; padding:2px 8px;
+  }
+  details.dev summary .mock-tag.show{ display:inline-block; }
+  .dev-body{ margin-top:12px; display:flex; flex-direction:column; gap:18px; }
+  .dev-body h3{ margin:0 0 8px; font-size:14px; }
+  .dev-body .hint{ margin:6px 0 0; }
+  .dev-steps{ margin:0 0 12px; padding-left:20px; line-height:1.6; font-size:13.5px; color:#d7dfda; }
+  .dev-preview{ display:none; margin-top:14px; }
+  .dev-preview.show{ display:block; }
+  .dev-preview img{
+    display:block; width:100%; max-height:46dvh; object-fit:contain;
+    border-radius:12px; background:#000; border:1px solid var(--line);
+  }
+  .dev-preview figcaption{ color:var(--muted); font-size:12.5px; line-height:1.5; margin-top:8px; }
+  figure.dev-preview{ margin-left:0; margin-right:0; margin-bottom:0; }
+  .mock-grid{ display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .mock-grid .wide{ grid-column:1 / -1; }
+  #mockCountryCode{ text-transform:uppercase; }
+  .mock-error{
+    display:none; color:#ffd9d6; background:rgba(255,59,48,.14);
+    border:1px solid rgba(255,59,48,.45); border-radius:12px;
+    padding:10px 12px; font-size:13.5px; line-height:1.5; white-space:pre-line;
+  }
+  .mock-error.show{ display:block; }
+  .mock-status{ font-size:13.5px; color:var(--muted); line-height:1.5; margin:0; }
+  .mock-status strong{ color:var(--amber); }
+  .gallery-head{ display:flex; align-items:baseline; justify-content:space-between; gap:12px; }
+  .gallery-head h2{ margin:0; font-size:17px; }
+  .gallery-head span{ color:var(--muted); font-size:13px; }
+  .gallery-note{ color:var(--muted); font-size:13px; line-height:1.5; margin:6px 0 12px; }
+  .gallery-grid{ display:grid; grid-template-columns:repeat(3,1fr); gap:10px; }
+  .g-item{
+    border:1px solid var(--line); background:var(--panel2); border-radius:12px;
+    padding:0; overflow:hidden; text-align:left; color:var(--text); min-height:44px;
+  }
+  .g-item img{ display:block; width:100%; aspect-ratio:3/4; object-fit:cover; background:#000; }
+  .g-item .cap{ padding:7px 8px 8px; }
+  .g-item .place{ font-size:12px; font-weight:700; line-height:1.3;
+    display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+  .g-item .when{ font-size:11px; color:var(--muted); margin-top:2px; }
+  .empty{
+    border:1px dashed var(--line); border-radius:12px; padding:22px 16px;
+    text-align:center; color:var(--muted); font-size:14px; line-height:1.55;
+  }
+  .modal{
+    position:fixed; inset:0; z-index:50; display:none;
+    background:rgba(4,6,5,.94); overflow-y:auto;
+    padding:16px 14px calc(20px + max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px)));
+  }
+  .modal.show{ display:block; }
+  .modal-inner{ max-width:540px; margin:0 auto; }
+  .modal-inner img.photo{
+    display:block; width:100%; max-height:68dvh; object-fit:contain;
+    border-radius:14px; background:#000;
+  }
+  .modal .meta{ color:var(--muted); font-size:13.5px; line-height:1.55; margin:12px 2px; overflow-wrap:anywhere; }
+  .modal .meta strong{ color:var(--text); }
+  .modal .btn-grid{ display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .toast{
+    position:fixed; left:50%; transform:translateX(-50%) translateY(20px);
+    bottom:calc(22px + max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px)));
+    z-index:80; background:#eef4f1; color:#0c1512; font-weight:600; font-size:14px;
+    padding:12px 18px; border-radius:18px; box-shadow:0 8px 30px rgba(0,0,0,.5);
+    opacity:0; pointer-events:none; transition:opacity .25s, transform .25s;
+    max-width:calc(100vw - 32px); text-align:center; line-height:1.4;
+  }
+  .toast.show{ opacity:1; transform:translateX(-50%) translateY(0); }
+  .visually-hidden{ position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); }
+  @media (max-width:860px){
+    .app{ grid-template-columns:minmax(0,1fr); gap:14px; padding:10px 10px 30px; }
+    .stage-wrap{ position:static; }
+    .stage{ width:min(100%, calc((100dvh - 235px) * .75)); min-width:min(100%,300px); }
+    .placeholder{ padding-top:46px; gap:7px; }
+    .placeholder .big-icon{ display:none; }
+    .placeholder h1{ font-size:24px; }
+    .placeholder p{ font-size:14px; line-height:1.4; }
+    .placeholder-actions{ gap:7px; }
+    .placeholder-actions .btn{ min-height:44px; padding:6px 4px; font-size:13.5px; }
+    .placeholder-actions .btn.wide{ min-height:52px; font-size:16px; }
+    .placeholder .cam-error{ font-size:14px; padding:12px 14px; }
+    .gallery-grid{ grid-template-columns:repeat(3,1fr); gap:8px; }
+  }
+  @media (max-width:380px){
+    .manual-grid, .mock-grid{ gap:10px; }
+    .btn-grid{ grid-template-columns:1fr 1fr; gap:8px; }
+    .btn-grid .btn{ padding:10px 8px; font-size:14px; }
+  }
+</style>
+</head>
+<body>
+<main class="app">
+  <div class="stage-wrap">
+    <section class="stage" id="stage" aria-label="Camera viewfinder">
+      <video id="video" playsinline muted autoplay></video>
+      <div class="placeholder" id="placeholder">
+        <div class="big-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+        </div>
+        <h1>GPS Camera</h1>
+        <p id="placeholderText">Use your phone's own camera — no browser camera permission needed. The stamp is added when the photo comes back.</p>
+        <div class="cam-error" id="camError" role="alert"></div>
+        <div class="placeholder-actions">
+          <button class="btn primary wide" id="takePhotoBtn" type="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+            <span class="btn-label">Take Photo with Phone Camera</span>
+          </button>
+          <button class="btn" id="selfieBtn" type="button"><span class="btn-label">Selfie</span></button>
+          <button class="btn" id="enableLocBtn" type="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13S3 17 3 10a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+            <span class="btn-label">Enable Location</span>
+          </button>
+          <button class="btn" id="startBtn" type="button"><span class="btn-label">Live Preview</span></button>
+          <button class="btn" id="placeholderUploadBtn" type="button"><span class="btn-label">Choose Photo</span></button>
+        </div>
+      </div>
+      <div class="gps-pill" id="gpsPill" role="status">
+        <span class="dot" aria-hidden="true"></span><span id="gpsPillText">Location not set</span>
+      </div>
+      <div class="mock-indicator" id="mockIndicator" role="status">MOCK LOCATION</div>
+      <button class="switch-btn" id="switchBtn" type="button" aria-label="Switch between front and rear camera">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 1l4 4-4 4"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><path d="M7 23l-4-4 4-4"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+      </button>
+      <div class="stamp" aria-hidden="true">
+        <div class="stamp-map"><canvas id="liveMap" width="640" height="640"></canvas></div>
+        <div class="stamp-panel-wrap">
+          <div class="stamp-badge">
+            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg>
+            <span id="ovBadgeText">GPS Camera</span>
+          </div>
+          <div class="stamp-panel">
+            <div class="headline" id="ovHeadline">Location not set yet</div>
+            <div class="line address" id="ovAddress">Enable Location or set it manually below — your address will appear here</div>
+            <div class="line" id="ovLatLong">Lat — Long —</div>
+            <div class="line" id="ovDate">—</div>
+            <div class="line" id="ovNote">Note : Captured by GPS Camera</div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <div class="side">
+    <section class="banner" id="welcomeBanner" role="status">
+      <div class="banner-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.1V12a10 10 0 1 1-5.93-9.14"/><path d="M22 4L12 14.01l-3-3"/></svg>
+      </div>
+      <div>
+        <h2 id="welcomeTitle">Welcome back</h2>
+        <p id="welcomeText">Your photo and settings were restored.</p>
+      </div>
+      <button class="banner-close" id="welcomeDismiss" type="button" aria-label="Dismiss welcome message">×</button>
+    </section>
+
+    <div>
+      <div class="shutter-row">
+        <button class="round-btn" id="galleryBtn" type="button" aria-label="Go to your saved photos">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
+          <span class="count" id="galleryCount">0</span>
+        </button>
+        <button class="shutter" id="shutterBtn" type="button" aria-label="Take photo with live camera" disabled></button>
+        <button class="round-btn" id="switchBtn2" type="button" aria-label="Switch between front and rear camera" disabled>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M17 1l4 4-4 4"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><path d="M7 23l-4-4 4-4"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+        </button>
+      </div>
+      <p class="shutter-label" id="shutterLabel">Set your location below, then take a photo.</p>
+    </div>
+
+    <section class="card working-card" id="workingCard" aria-label="Your stamped photo">
+      <div class="working-head">
+        <h2>Your photo</h2>
+        <span class="draft-tag">DRAFT SAVED</span>
+      </div>
+      <img class="photo" id="workingImg" alt="Your photo with the GPS stamp burned in" />
+      <p class="working-meta" id="workingMeta"></p>
+      <div class="btn-grid">
+        <button class="btn primary" id="dlBtn" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/></svg>
+          <span class="btn-label">Download JPEG</span>
+        </button>
+        <button class="btn" id="shareBtn" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg>
+          <span class="btn-label">Share</span>
+        </button>
+        <button class="btn" id="saveBtn" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8M7 3v5h8"/></svg>
+          <span class="btn-label">Save to gallery</span>
+        </button>
+        <button class="btn" id="retakeBtn" type="button"><span class="btn-label">Retake</span></button>
+        <button class="btn danger wide" id="clearDraftBtn" type="button"><span class="btn-label">Clear draft photo</span></button>
+      </div>
+      <p class="hint">The original photo is kept as a draft on this device. Change the location, mock details or note and the stamp updates on this same photo automatically — no need to add it again.</p>
+    </section>
+
+    <section class="card field">
+      <label for="noteInput">Stamp note</label>
+      <input id="noteInput" type="text" maxlength="60" value="Captured by GPS Camera" autocomplete="off" />
+      <p class="hint">This appears as the last line of the stamp. Change it to a site name, project or job reference — your photo re-stamps as you type.</p>
+    </section>
+
+    <div class="action-row">
+      <button class="btn primary wide" id="takePhotoBtn2" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+        <span class="btn-label">Take Photo with Phone Camera</span>
+      </button>
+      <button class="btn" id="selfieBtn2" type="button"><span class="btn-label">Selfie (front camera)</span></button>
+      <button class="btn" id="enableCamBtn2" type="button"><span class="btn-label">Live Preview</span></button>
+      <button class="btn" id="uploadBtn" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M17 8l-5-5-5 5"/><path d="M12 3v12"/></svg>
+        <span class="btn-label">Choose Photo</span>
+      </button>
+      <button class="btn" id="retryGpsBtn" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13S3 17 3 10a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+        <span class="btn-label">Enable Location</span>
+      </button>
+      <input class="visually-hidden" id="fileInput" type="file" accept="image/*" aria-label="Choose a photo from your device" />
+      <input class="visually-hidden" id="captureInput" type="file" accept="image/*" capture="environment" aria-label="Take a photo with your phone camera" />
+      <input class="visually-hidden" id="selfieInput" type="file" accept="image/*" capture="user" aria-label="Take a selfie with your phone camera" />
+      <input class="visually-hidden" id="devFileInput" type="file" accept="image/*" aria-label="Add a picture from your device for mock stamping" />
+    </div>
+    <p class="hint" id="captureHint" style="margin:-6px 2px 0"></p>
+
+    <section class="card" aria-label="Location">
+      <h2>Location</h2>
+      <p class="card-intro">Your address appears in the stamp as soon as a location is set — live GPS, a place you search for below, coordinates you type, or a mock location in Developer. If the location prompt never appears in this frame, set it manually here; it works just as well.</p>
+      <dl class="status-grid">
+        <dt>Status</dt><dd id="stStatus">Not enabled yet</dd>
+        <dt>Coordinates</dt><dd id="stCoords">—</dd>
+        <dt>Accuracy</dt><dd id="stAccuracy">—</dd>
+        <dt>Address</dt><dd id="stAddress">—</dd>
+      </dl>
+      <div class="action-row" style="margin-top:14px">
+        <button class="btn" id="enableLocBtn2" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13S3 17 3 10a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+          <span class="btn-label">Enable Location (live GPS)</span>
+        </button>
+      </div>
+
+      <div class="loc-divider">SET LOCATION MANUALLY</div>
+      <div class="field">
+        <label for="searchInput">Search for a place or address</label>
+        <input id="searchInput" type="search" autocomplete="off" placeholder="e.g. Ayetoro Itele, Ogun State" />
+        <p class="hint">Type a town, street or landmark, then tap the correct result. The stamp, map and coordinates fill in from your choice.</p>
+      </div>
+      <p class="search-status" id="searchStatus" role="status"></p>
+      <div class="search-results" id="searchResults" role="listbox" aria-label="Place search results"></div>
+
+      <div class="manual-grid">
+        <div class="field"><label for="manualLat">Latitude</label>
+          <input id="manualLat" type="text" inputmode="decimal" autocomplete="off" placeholder="-90 to 90" /></div>
+        <div class="field"><label for="manualLon">Longitude</label>
+          <input id="manualLon" type="text" inputmode="decimal" autocomplete="off" placeholder="-180 to 180" /></div>
+      </div>
+      <div class="action-row" style="margin-top:12px">
+        <button class="btn primary" id="manualCoordsBtn" type="button"><span class="btn-label">Use these coordinates</span></button>
+        <button class="btn" id="clearManualBtn" type="button" disabled><span class="btn-label">Clear manual location</span></button>
+      </div>
+      <p class="manual-status" id="manualStatus">No manual location set.</p>
+    </section>
+
+    <details class="card dev" id="devPanel">
+      <summary>Developer <span class="mock-tag" id="mockTag">MOCK ON</span></summary>
+      <div class="dev-body">
+        <section aria-label="Add a picture and mock location">
+          <h3>Add a picture, then write the mock location</h3>
+          <ol class="dev-steps">
+            <li>Add a picture from your device.</li>
+            <li>Type the mock location details below — the stamp updates on your picture live as you type.</li>
+            <li>Download, share or save the stamped photo from “Your photo” above.</li>
+          </ol>
+          <div class="action-row">
+            <button class="btn primary" id="devAddBtn" type="button">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
+              <span class="btn-label">Add picture from device</span>
+            </button>
+            <button class="btn" id="testImageBtn" type="button"><span class="btn-label">Use test image</span></button>
+          </div>
+          <figure class="dev-preview" id="devPreview">
+            <img id="devPreviewImg" alt="Live preview of your picture with the mock stamp" />
+            <figcaption>Live stamp preview — it updates on this same picture as you type the mock details below. The badge on the photo stays “GPS Camera”.</figcaption>
+          </figure>
+        </section>
+
+        <section aria-label="Mock location">
+          <h3>Mock location</h3>
+          <p class="mock-status" id="mockStatus">Mock is <strong>off</strong> — the stamp uses your live or manual location.</p>
+          <div class="mock-grid" style="margin-top:12px">
+            <div class="field"><label for="mockCity">City</label>
+              <input id="mockCity" type="text" autocomplete="off" placeholder="City" /></div>
+            <div class="field"><label for="mockState">State / Region</label>
+              <input id="mockState" type="text" autocomplete="off" placeholder="State / Region" /></div>
+            <div class="field"><label for="mockCountry">Country</label>
+              <input id="mockCountry" type="text" autocomplete="off" placeholder="Country" /></div>
+            <div class="field"><label for="mockCountryCode">Country code (flag)</label>
+              <input id="mockCountryCode" type="text" maxlength="2" autocomplete="off" placeholder="NG" /></div>
+            <div class="field wide"><label for="mockAddress">Full address</label>
+              <input id="mockAddress" type="text" autocomplete="off" placeholder="Street, area, city, postcode, country" /></div>
+            <div class="field"><label for="mockLat">Latitude</label>
+              <input id="mockLat" type="text" inputmode="decimal" autocomplete="off" placeholder="-90 to 90" /></div>
+            <div class="field"><label for="mockLon">Longitude</label>
+              <input id="mockLon" type="text" inputmode="decimal" autocomplete="off" placeholder="-180 to 180" /></div>
+            <div class="field"><label for="mockAccuracy">Accuracy (metres, optional)</label>
+              <input id="mockAccuracy" type="text" inputmode="decimal" autocomplete="off" placeholder="e.g. 5" /></div>
+          </div>
+          <div class="mock-error" id="mockError" role="alert" style="margin-top:12px"></div>
+          <div class="action-row" style="margin-top:12px">
+            <button class="btn primary" id="mockApplyBtn" type="button">Use mock location</button>
+            <button class="btn" id="mockClearBtn" type="button" disabled>Clear mock</button>
+          </div>
+          <p class="hint">While mock is on, the stamp, map and coordinates use these values; the badge on the photo stays “GPS Camera”, and the app shows a MOCK indicator on screen only. Your mock values, whether mock is on, your note and your draft photo are all kept on this device and restored if the app reloads.</p>
+        </section>
+
+        <section aria-label="Permission diagnostics">
+          <h3>Permission diagnostics</h3>
+          <dl class="status-grid">
+            <dt>Device</dt><dd id="diagDevice">Checking…</dd>
+            <dt>Secure context</dt><dd id="diagSecure">Checking…</dd>
+            <dt>Camera API</dt><dd id="diagMedia">Checking…</dd>
+            <dt>Camera permission</dt><dd id="diagCamPerm">Checking…</dd>
+            <dt>Location permission</dt><dd id="diagGeoPerm">Checking…</dd>
+            <dt>Draft photo</dt><dd id="diagDraft">None</dd>
+            <dt>Last error</dt><dd id="diagLastError">None yet</dd>
+          </dl>
+          <p class="hint">If no permission prompt appears, note the Last error above — it says exactly what the browser reported.</p>
+        </section>
+      </div>
+    </details>
+
+    <details class="card howto">
+      <summary>How to use</summary>
+      <ol>
+        <li><strong>Set your location.</strong> Tap <strong>Enable Location</strong> and allow access, or set it manually in the Location card — search for your place or type coordinates. Your address appears in the stamp as soon as a location is set.</li>
+        <li><strong>Take the photo.</strong> On your phone, <strong>Take Photo with Phone Camera</strong> opens your phone's own camera app. On a laptop, <strong>Use Laptop Camera</strong> opens your webcam here — then tap the green shutter button. <strong>Choose Photo</strong> stamps a picture already on your device.</li>
+        <li><strong>Check and keep it.</strong> Your stamped photo appears under “Your photo”. Download, share, or save it to the gallery below.</li>
+      </ol>
+      <p><strong>Coming back from the camera:</strong> your photo, note, location and mock settings are saved on this device as you go. If the app reloads while you are in the camera, you will see a “Welcome back” message with everything restored — no need to start again.</p>
+      <p><strong>Permission prompt never appears?</strong> Some in-app frames block the browser camera and location before any prompt can show. On your phone, Take Photo uses your phone's camera app instead, and manual location needs no prompt at all. For live preview and live GPS, open this app directly in Chrome (Android) or Safari (iPhone), set Camera and Location to Allow in the lock / site-settings icon, then reload.</p>
+      <p>Photos and drafts stay on this device only — nothing is uploaded anywhere. Address and place search send your coordinates or search text to OpenStreetMap. Satellite imagery © Esri, Maxar, Earthstar Geographics; map data © OpenStreetMap contributors.</p>
+    </details>
+
+    <section class="card" id="gallerySection" aria-label="Saved photos">
+      <div class="gallery-head">
+        <h2>Saved photos</h2><span id="galleryMeta"></span>
+      </div>
+      <p class="gallery-note">Kept in this browser on your device only. They are not uploaded — clearing browser data will remove them, so download the ones you need to keep.</p>
+      <div class="gallery-grid" id="galleryGrid"></div>
+      <div class="empty" id="galleryEmpty">No saved photos yet.<br>Take a stamped photo and tap “Save to gallery”.</div>
+    </section>
+  </div>
+</main>
+
+<div class="modal" id="viewerModal" role="dialog" aria-modal="true" aria-label="Saved photo">
+  <div class="modal-inner">
+    <img class="photo" id="viewerImg" alt="Saved photo with GPS stamp" />
+    <p class="meta" id="viewerMeta"></p>
+    <div class="btn-grid">
+      <button class="btn primary" id="vDlBtn" type="button"><span class="btn-label">Download</span></button>
+      <button class="btn" id="vShareBtn" type="button"><span class="btn-label">Share</span></button>
+      <button class="btn danger" id="vDeleteBtn" type="button"><span class="btn-label" id="vDeleteLabel">Delete</span></button>
+      <button class="btn" id="vCloseBtn" type="button"><span class="btn-label">Close</span></button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script>
+(function(){
+"use strict";
+var $ = function(id){ return document.getElementById(id); };
+var els = {};
+["stage","video","placeholder","placeholderText","camError","takePhotoBtn","selfieBtn",
+ "enableLocBtn","startBtn","placeholderUploadBtn","gpsPill","gpsPillText","mockIndicator",
+ "switchBtn","liveMap","ovHeadline","ovAddress","ovLatLong","ovDate","ovNote","ovBadgeText",
+ "welcomeBanner","welcomeTitle","welcomeText","welcomeDismiss",
+ "galleryBtn","galleryCount","shutterBtn","switchBtn2","shutterLabel",
+ "workingCard","workingImg","workingMeta","dlBtn","shareBtn","saveBtn","retakeBtn","clearDraftBtn",
+ "noteInput","takePhotoBtn2","selfieBtn2","enableCamBtn2","uploadBtn","retryGpsBtn",
+ "fileInput","captureInput","selfieInput","devFileInput","captureHint",
+ "stStatus","stCoords","stAccuracy","stAddress","enableLocBtn2",
+ "searchInput","searchStatus","searchResults","manualLat","manualLon",
+ "manualCoordsBtn","clearManualBtn","manualStatus",
+ "devPanel","mockTag","devAddBtn","testImageBtn","devPreview","devPreviewImg",
+ "mockStatus","mockCity","mockState","mockCountry","mockCountryCode","mockAddress",
+ "mockLat","mockLon","mockAccuracy","mockError","mockApplyBtn","mockClearBtn",
+ "diagDevice","diagSecure","diagMedia","diagCamPerm","diagGeoPerm","diagDraft","diagLastError",
+ "gallerySection","galleryGrid","galleryEmpty","galleryMeta",
+ "viewerModal","viewerImg","viewerMeta","vDlBtn","vShareBtn","vDeleteBtn","vDeleteLabel","vCloseBtn",
+ "toast"
+].forEach(function(id){ els[id] = $(id); });
+
+/* ---------- device detection: pointer + touch + UA, never UA alone ---------- */
+var coarsePointer = !!(window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
+var touchPoints = navigator.maxTouchPoints || 0;
+var mobileUA = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || "");
+var smallScreen = Math.min(window.screen.width || 9999, window.screen.height || 9999) <= 820;
+var isPhone = coarsePointer && touchPoints > 0 && (mobileUA || smallScreen);
+
+var state = {
+  stream:null, facing: isPhone ? "environment" : "user", starting:false,
+  gps:{ status:"idle", lat:null, lon:null, acc:null, restored:false },
+  geo:null, geoPoint:null,
+  manual:null, mock:null, mockOn:false, devFlow:false,
+  preferLiveOnNextFix:false,
+  mapCanvas:null, mapPoint:null, mapAttribution:"", mapHasTiles:false,
+  originalCanvas:null, draftMeta:null, captured:null,
+  viewing:null, galleryUrls:[], lastError:"None yet",
+  captureInProgress:null, searchResults:[]
+};
+
+/* ---------- helpers ---------- */
+var toastTimer = null;
+function toast(msg){
+  els.toast.textContent = msg;
+  els.toast.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(function(){ els.toast.classList.remove("show"); }, 3800);
+}
+function pad(n){ return (n < 10 ? "0" : "") + n; }
+var WEEKDAYS = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
+function formatStampDate(d){
+  var h = d.getHours(), ampm = h >= 12 ? "PM" : "AM";
+  var h12 = h % 12; if (h12 === 0) h12 = 12;
+  var offMin = -d.getTimezoneOffset();
+  var sign = offMin < 0 ? "-" : "+";
+  var abs = Math.abs(offMin);
+  return WEEKDAYS[d.getDay()] + ", " + pad(d.getDate()) + "/" + pad(d.getMonth()+1) + "/" +
+    d.getFullYear() + " " + pad(h12) + ":" + pad(d.getMinutes()) + " " + ampm +
+    " GMT " + sign + pad(Math.floor(abs/60)) + ":" + pad(abs % 60);
+}
+function formatShortDate(ts){
+  var d = new Date(ts);
+  var h = d.getHours(), ampm = h >= 12 ? "PM" : "AM";
+  var h12 = h % 12; if (h12 === 0) h12 = 12;
+  return pad(d.getDate()) + "/" + pad(d.getMonth()+1) + "/" + d.getFullYear() +
+    " " + pad(h12) + ":" + pad(d.getMinutes()) + " " + ampm;
+}
+function flagEmoji(cc){
+  if (!cc || cc.length !== 2) return "";
+  cc = cc.toUpperCase();
+  var a = cc.charCodeAt(0), b = cc.charCodeAt(1);
+  if (a < 65 || a > 90 || b < 65 || b > 90) return "";
+  return String.fromCodePoint(0x1F1E6 + a - 65, 0x1F1E6 + b - 65);
+}
+function distanceM(lat1, lon1, lat2, lon2){
+  var R = 6371000, toRad = Math.PI/180;
+  var dLat = (lat2-lat1)*toRad, dLon = (lon2-lon1)*toRad;
+  var a = Math.sin(dLat/2)*Math.sin(dLat/2) +
+    Math.cos(lat1*toRad)*Math.cos(lat2*toRad)*Math.sin(dLon/2)*Math.sin(dLon/2);
+  return 2 * R * Math.asin(Math.sqrt(a));
+}
+function setLabel(btn, text){
+  var span = btn.querySelector(".btn-label");
+  if (span) span.textContent = text; else btn.textContent = text;
+}
+function noteText(){
+  var v = els.noteInput.value.trim();
+  return v || "Captured by GPS Camera";
+}
+function hasRealGps(){ return state.gps.lat !== null && state.gps.lon !== null; }
+/* Effective location: mock (Developer) > manual (explicit choice) > live GPS */
+function effLoc(){
+  if (state.mock) return { type:"mock", lat:state.mock.lat, lon:state.mock.lon,
+    acc:state.mock.acc, headline:state.mock.headline, address:state.mock.address, place:state.mock.place };
+  if (state.manual) return { type:"manual", lat:state.manual.lat, lon:state.manual.lon,
+    acc:null, headline:state.manual.headline, address:state.manual.address, place:state.manual.place };
+  if (hasRealGps()) return { type: state.gps.restored ? "last-known" : "live",
+    lat:state.gps.lat, lon:state.gps.lon, acc:state.gps.acc,
+    headline: state.geo ? state.geo.headline : "GPS location",
+    address: state.geo ? state.geo.address : "Looking up address…",
+    place: state.geo ? state.geo.place : state.gps.lat.toFixed(5) + ", " + state.gps.lon.toFixed(5) };
+  return null;
+}
+
+/* ---------- session persistence (survives camera trips and reloads) ---------- */
+var SESSION_KEY = "gps-camera-session-v1";
+var LEGACY_MOCK_KEY = "gps-camera-mock-fields";
+var MOCK_FIELDS = ["mockCity","mockState","mockCountry","mockCountryCode",
+  "mockAddress","mockLat","mockLon","mockAccuracy"];
+function persistSession(){
+  try {
+    var mockFields = {};
+    MOCK_FIELDS.forEach(function(id){ mockFields[id] = els[id].value; });
+    localStorage.setItem(SESSION_KEY, JSON.stringify({
+      note: els.noteInput.value,
+      mockFields: mockFields,
+      mockOn: state.mockOn,
+      devOpen: !!els.devPanel.open,
+      manual: state.manual,
+      lastLive: hasRealGps() ? { lat:state.gps.lat, lon:state.gps.lon,
+        acc:state.gps.acc, geo:state.geo } : null,
+      captureInProgress: state.captureInProgress
+    }));
+  } catch(e){ /* storage unavailable: session simply will not persist */ }
+}
+var persistTimer = null;
+function persistSoon(){
+  clearTimeout(persistTimer);
+  persistTimer = setTimeout(persistSession, 250);
+}
+var restoredCaptureAt = null;
+function restoreSession(){
+  var data = null;
+  try { data = JSON.parse(localStorage.getItem(SESSION_KEY) || "null"); } catch(e){}
+  if (!data){
+    /* migrate mock values typed in the previous version */
+    try {
+      var legacy = JSON.parse(localStorage.getItem(LEGACY_MOCK_KEY) || "null");
+      if (legacy) data = { mockFields: legacy };
+    } catch(e){}
+  }
+  if (!data) return;
+  if (typeof data.note === "string" && data.note) els.noteInput.value = data.note;
+  if (data.mockFields) MOCK_FIELDS.forEach(function(id){
+    if (typeof data.mockFields[id] === "string") els[id].value = data.mockFields[id];
+  });
+  state.mockOn = !!data.mockOn;
+  if (data.devOpen) els.devPanel.open = true;
+  if (data.manual && isFinite(data.manual.lat) && isFinite(data.manual.lon)){
+    state.manual = data.manual;
+    els.manualLat.value = String(data.manual.lat);
+    els.manualLon.value = String(data.manual.lon);
+    if (data.manual.place) els.searchInput.value = data.manual.place;
+  }
+  if (data.lastLive && isFinite(data.lastLive.lat) && isFinite(data.lastLive.lon)){
+    state.gps = { status:"locked", lat:data.lastLive.lat, lon:data.lastLive.lon,
+      acc:data.lastLive.acc || null, restored:true };
+    state.geo = data.lastLive.geo || null;
+    state.geoPoint = { lat:data.lastLive.lat, lon:data.lastLive.lon };
+  }
+  if (data.captureInProgress) restoredCaptureAt = data.captureInProgress;
+}
+
+/* ---------- diagnostics ---------- */
+function setLastError(source, err){
+  var name = "Error", msg = "";
+  if (err){
+    if (typeof err.code === "number" && source === "Location"){
+      name = err.code === 1 ? "PERMISSION_DENIED" :
+             err.code === 2 ? "POSITION_UNAVAILABLE" :
+             err.code === 3 ? "TIMEOUT" : "GeolocationError " + err.code;
+      msg = err.message || "";
+    } else {
+      name = err.name || "Error";
+      msg = err.message || String(err);
+    }
+  }
+  state.lastError = source + ": " + name + (msg ? " — " + msg : "");
+  els.diagLastError.textContent = state.lastError;
+}
+function queryPermission(name, el){
+  if (!navigator.permissions || !navigator.permissions.query){
+    el.textContent = "Not supported in this browser"; return;
+  }
+  var result;
+  try { result = navigator.permissions.query({ name:name }); }
+  catch(e){ el.textContent = "Not supported in this browser"; return; }
+  result.then(function(status){
+    el.textContent = status.state;
+    status.onchange = function(){ el.textContent = status.state; };
+  }).catch(function(){ el.textContent = "Not supported in this browser"; });
+}
+function refreshDiagnostics(){
+  els.diagDevice.textContent = isPhone
+    ? "Phone — native camera app" : "Laptop / desktop — webcam";
+  els.diagSecure.textContent = window.isSecureContext
+    ? "Yes" : "No — camera and location need a secure (HTTPS) page";
+  els.diagMedia.textContent = (navigator.mediaDevices && navigator.mediaDevices.getUserMedia)
+    ? "Supported" : "Not supported in this browser";
+  els.diagLastError.textContent = state.lastError;
+  els.diagDraft.textContent = state.draftMeta
+    ? "Saved on this device (" + formatShortDate(state.draftMeta.createdAt) + ")"
+    : "None";
+  queryPermission("camera", els.diagCamPerm);
+  queryPermission("geolocation", els.diagGeoPerm);
+}
+
+/* ---------- stamp content + overlay ---------- */
+function stampContent(date){
+  var loc = effLoc();
+  var c = { dateLine: formatStampDate(date), note: noteText(),
+    badge: "GPS Camera", mock: !!(loc && loc.type === "mock"),
+    locType: loc ? loc.type : null };
+  if (loc){
+    c.headline = loc.headline;
+    c.address = loc.address;
+    c.place = loc.place;
+    c.lat = loc.lat; c.lon = loc.lon;
+    c.latLong = "Lat " + loc.lat.toFixed(6) + "° Long " + loc.lon.toFixed(6) + "°";
+  } else if (state.gps.status === "searching"){
+    c.headline = "Finding location…";
+    c.address = "Waiting for GPS lock — or set it manually below";
+    c.latLong = "Lat — Long —"; c.place = "Location unavailable"; c.lat = null; c.lon = null;
+  } else if (state.gps.status === "denied" || state.gps.status === "unavailable"){
+    c.headline = "Location unavailable";
+    c.address = "Set it manually in the Location card below";
+    c.latLong = "Lat — Long —"; c.place = "Location unavailable"; c.lat = null; c.lon = null;
+  } else {
+    c.headline = "Location not set yet";
+    c.address = "Enable Location or set it manually below — your address will appear here";
+    c.latLong = "Lat — Long —"; c.place = "Location unavailable"; c.lat = null; c.lon = null;
+  }
+  return c;
+}
+function updateOverlay(){
+  var c = stampContent(new Date());
+  var loc = effLoc();
+  els.ovHeadline.textContent = c.headline;
+  els.ovAddress.textContent = c.address;
+  els.ovLatLong.textContent = c.latLong;
+  els.ovDate.textContent = c.dateLine;
+  els.ovNote.textContent = "Note : " + c.note;
+  els.ovBadgeText.textContent = c.badge;
+  els.mockIndicator.classList.toggle("show", !!state.mock);
+  els.mockTag.classList.toggle("show", !!state.mock);
+  var pillClass = "gps-pill ", pillText, statusText;
+  if (loc){
+    pillClass += "locked";
+    if (loc.type === "mock"){
+      pillText = "MOCK location" + (loc.acc ? " · ±" + Math.round(loc.acc) + " m" : "");
+      statusText = "Mock location (Developer) — live GPS is not being used";
+    } else if (loc.type === "manual"){
+      pillText = "Manual location";
+      statusText = "Manual location — set by you below";
+    } else if (loc.type === "last-known"){
+      pillText = "Last known GPS";
+      statusText = "Last known location restored — tap Enable Location to refresh it";
+    } else {
+      pillText = "GPS locked" + (loc.acc ? " · ±" + Math.round(loc.acc) + " m" : "");
+      statusText = "Live GPS locked";
+    }
+    els.stCoords.textContent = loc.lat.toFixed(6) + ", " + loc.lon.toFixed(6);
+    els.stAccuracy.textContent = loc.acc ? "±" + Math.round(loc.acc) + " metres" +
+      (loc.type === "mock" ? " (mock)" : "") : "—";
+    els.stAddress.textContent = loc.address;
+  } else if (state.gps.status === "denied"){
+    pillClass += "bad"; pillText = "Location denied";
+    statusText = "Permission denied — set your location manually below, or allow location in site settings and tap Enable Location again.";
+    els.stCoords.textContent = "—"; els.stAccuracy.textContent = "—"; els.stAddress.textContent = "—";
+  } else if (state.gps.status === "unavailable"){
+    pillClass += "bad"; pillText = "Location unavailable";
+    statusText = "Live location unavailable here — set it manually below.";
+    els.stCoords.textContent = "—"; els.stAccuracy.textContent = "—"; els.stAddress.textContent = "—";
+  } else if (state.gps.status === "searching"){
+    pillClass += "searching"; pillText = "Searching for GPS…";
+    statusText = "Searching… (outdoors locks fastest). You can also set it manually below.";
+    els.stCoords.textContent = "—"; els.stAccuracy.textContent = "—"; els.stAddress.textContent = "—";
+  } else {
+    pillText = "Location not set";
+    statusText = "Not set yet — tap Enable Location, or set it manually below.";
+    els.stCoords.textContent = "—"; els.stAccuracy.textContent = "—"; els.stAddress.textContent = "—";
+  }
+  els.gpsPill.className = pillClass;
+  els.gpsPillText.textContent = pillText;
+  els.stStatus.textContent = statusText;
+  var primaryName = isPhone ? "Take Photo with Phone Camera" : "Use Laptop Camera";
+  if (state.stream){
+    els.shutterLabel.textContent = loc
+      ? (loc.type === "mock" ? "MOCK location is on — tap the green button to capture."
+         : "Location set — tap the green button to capture.")
+      : "Camera is on. Set your location below, or capture now and add the location after — the stamp updates on your photo.";
+  } else if (isPhone){
+    els.shutterLabel.textContent = loc
+      ? "Location set — tap " + primaryName + " below."
+      : "Set your location below first if you can, then tap " + primaryName + ". You can also add the location after taking the photo.";
+  } else {
+    els.shutterLabel.textContent = loc
+      ? "Location set — tap " + primaryName + " below, then the green shutter button."
+      : "Set your location below, then tap " + primaryName + ". Choose Photo stamps a picture from your files.";
+  }
+  updateManualStatus();
+}
+function updateManualStatus(){
+  els.clearManualBtn.disabled = !state.manual;
+  els.manualStatus.innerHTML = "";
+  if (state.manual){
+    els.manualStatus.appendChild(document.createTextNode("Manual location is "));
+    var s = document.createElement("strong"); s.textContent = "set";
+    els.manualStatus.appendChild(s);
+    els.manualStatus.appendChild(document.createTextNode(
+      ": " + state.manual.place + " (" + state.manual.lat.toFixed(6) + ", " +
+      state.manual.lon.toFixed(6) + "). It is kept on this device" +
+      (state.mock ? ", and mock location is overriding it until you clear mock." :
+       ". Tap Enable Location to go back to live GPS.")));
+  } else {
+    els.manualStatus.textContent = "No manual location set.";
+  }
+}
+
+/* ---------- map thumbnail ---------- */
+var MAP_SIZE = 720, MAP_ZOOM = 17;
+var tileCache = {};
+function loadTile(url){
+  if (tileCache[url]) return tileCache[url];
+  var p = new Promise(function(resolve, reject){
+    var img = new Image();
+    img.crossOrigin = "anonymous";
+    var t = setTimeout(function(){ reject(new Error("tile timeout")); }, 7000);
+    img.onload = function(){ clearTimeout(t); resolve(img); };
+    img.onerror = function(){ clearTimeout(t); reject(new Error("tile failed")); };
+    img.src = url;
+  });
+  tileCache[url] = p;
+  p.catch(function(){ delete tileCache[url]; });
+  return p;
+}
+function tileUrl(source, z, x, y){
+  if (source === "esri"){
+    return "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/" + z + "/" + y + "/" + x;
+  }
+  return "https://tile.openstreetmap.org/" + z + "/" + x + "/" + y + ".png";
+}
+function drawTiles(ctx, lat, lon, source){
+  var z = MAP_ZOOM, n = Math.pow(2, z), scale = 2;
+  var worldPx = n * 256;
+  var cx = (lon + 180) / 360 * worldPx;
+  var latRad = lat * Math.PI / 180;
+  var cy = (1 - Math.log(Math.tan(latRad) + 1/Math.cos(latRad)) / Math.PI) / 2 * worldPx;
+  var viewWorld = MAP_SIZE / scale;
+  var left = cx - viewWorld/2, top = cy - viewWorld/2;
+  var x0 = Math.floor(left/256), x1 = Math.floor((left + viewWorld)/256);
+  var y0 = Math.floor(top/256), y1 = Math.floor((top + viewWorld)/256);
+  var jobs = [];
+  for (var tx = x0; tx <= x1; tx++){
+    for (var ty = y0; ty <= y1; ty++){
+      if (ty < 0 || ty >= n) continue;
+      var wrappedX = ((tx % n) + n) % n;
+      (function(tx, ty, wrappedX){
+        jobs.push(loadTile(tileUrl(source, z, wrappedX, ty)).then(function(img){
+          ctx.drawImage(img, (tx*256 - left)*scale, (ty*256 - top)*scale, 256*scale, 256*scale);
+        }));
+      })(tx, ty, wrappedX);
+    }
+  }
+  return Promise.all(jobs);
+}
+function drawFallbackMap(ctx, w, h, label){
+  ctx.fillStyle = "#2b3831"; ctx.fillRect(0,0,w,h);
+  ctx.strokeStyle = "rgba(255,255,255,.14)"; ctx.lineWidth = Math.max(2, w*0.006);
+  var step = w/5, i;
+  for (i = 1; i < 5; i++){
+    ctx.beginPath(); ctx.moveTo(step*i, 0); ctx.lineTo(step*i, h); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, step*i); ctx.lineTo(w, step*i); ctx.stroke();
+  }
+  ctx.strokeStyle = "rgba(255,255,255,.28)"; ctx.lineWidth = Math.max(4, w*0.02);
+  ctx.beginPath(); ctx.moveTo(0, h*0.72); ctx.quadraticCurveTo(w*0.45, h*0.55, w, h*0.62); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(w*0.3, 0); ctx.quadraticCurveTo(w*0.42, h*0.5, w*0.36, h); ctx.stroke();
+  if (label){
+    ctx.fillStyle = "rgba(255,255,255,.92)";
+    ctx.font = "600 " + Math.round(w*0.075) + "px system-ui, sans-serif";
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText(label, w/2, h*0.82);
+    ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
+  }
+}
+function drawPin(ctx, cx, cy, size, color){
+  var r = size * 0.36, headY = cy - size + r;
+  ctx.save();
+  ctx.shadowColor = "rgba(0,0,0,.45)"; ctx.shadowBlur = size*0.12; ctx.shadowOffsetY = size*0.05;
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(cx, cy);
+  ctx.quadraticCurveTo(cx - r*1.15, cy - size*0.42, cx - r, headY);
+  ctx.arc(cx, headY, r, Math.PI, 0, false);
+  ctx.quadraticCurveTo(cx + r*1.15, cy - size*0.42, cx, cy);
+  ctx.fill();
+  ctx.shadowColor = "transparent";
+  ctx.fillStyle = "#fff";
+  ctx.beginPath(); ctx.arc(cx, headY, r*0.45, 0, Math.PI*2); ctx.fill();
+  ctx.restore();
+}
+function roundRect(ctx, x, y, w, h, r){
+  r = Math.min(r, w/2, h/2);
+  ctx.beginPath();
+  ctx.moveTo(x+r, y);
+  ctx.arcTo(x+w, y, x+w, y+h, r);
+  ctx.arcTo(x+w, y+h, x, y+h, r);
+  ctx.arcTo(x, y+h, x, y, r);
+  ctx.arcTo(x, y, x+w, y, r);
+  ctx.closePath();
+}
+function paintMapThumb(ctx, x, y, w, h){
+  var loc = effLoc();
+  ctx.save();
+  roundRect(ctx, x, y, w, h, w*0.08);
+  ctx.clip();
+  if (loc && state.mapCanvas){
+    var s = Math.max(w, h);
+    ctx.drawImage(state.mapCanvas, x + (w-s)/2, y + (h-s)/2, s, s);
+    drawPin(ctx, x + w/2, y + h/2 + h*0.02, h*0.34, "#e8322a");
+    if (state.mapAttribution){
+      var fs = Math.max(9, w*0.052);
+      ctx.font = "600 " + fs + "px system-ui, sans-serif";
+      var tw = ctx.measureText(state.mapAttribution).width;
+      ctx.fillStyle = "rgba(0,0,0,.55)";
+      roundRect(ctx, x + w*0.03, y + h - fs*1.9, tw + fs*0.9, fs*1.55, fs*0.35);
+      ctx.fill();
+      ctx.fillStyle = "#fff"; ctx.textBaseline = "middle";
+      ctx.fillText(state.mapAttribution, x + w*0.03 + fs*0.45, y + h - fs*1.12);
+      ctx.textBaseline = "alphabetic";
+    }
+  } else {
+    ctx.translate(x, y);
+    drawFallbackMap(ctx, w, h, loc ? "" :
+      (state.gps.status === "searching" ? "Finding GPS…" : "Location off"));
+    if (loc) drawPin(ctx, w/2, h/2 + h*0.02, h*0.34, "#e8322a");
+    else drawPin(ctx, w/2, h*0.52, h*0.34, "#7d8a83");
+  }
+  ctx.restore();
+}
+function refreshLiveMap(){
+  var ctx = els.liveMap.getContext("2d");
+  ctx.clearRect(0,0,640,640);
+  paintMapThumb(ctx, 0, 0, 640, 640);
+}
+var mapToken = 0;
+function prepareMap(lat, lon){
+  var token = ++mapToken;
+  state.mapPoint = { lat:lat, lon:lon };
+  var canvas = document.createElement("canvas");
+  canvas.width = MAP_SIZE; canvas.height = MAP_SIZE;
+  var ctx = canvas.getContext("2d");
+  drawFallbackMap(ctx, MAP_SIZE, MAP_SIZE, "");
+  state.mapCanvas = canvas; state.mapAttribution = ""; state.mapHasTiles = false;
+  refreshLiveMap();
+  scheduleRestamp();
+  drawTiles(ctx, lat, lon, "esri").then(function(){
+    if (token !== mapToken) return;
+    state.mapAttribution = "© Esri"; state.mapHasTiles = true;
+    refreshLiveMap(); scheduleRestamp();
+  }).catch(function(){
+    if (token !== mapToken) return;
+    drawFallbackMap(ctx, MAP_SIZE, MAP_SIZE, "");
+    drawTiles(ctx, lat, lon, "osm").then(function(){
+      if (token !== mapToken) return;
+      state.mapAttribution = "© OpenStreetMap"; state.mapHasTiles = true;
+      refreshLiveMap(); scheduleRestamp();
+    }).catch(function(){
+      if (token !== mapToken) return;
+      drawFallbackMap(ctx, MAP_SIZE, MAP_SIZE, "");
+      state.mapAttribution = ""; state.mapHasTiles = false;
+      refreshLiveMap(); scheduleRestamp();
+    });
+  });
+}
+function clearMap(){
+  mapToken++;
+  state.mapCanvas = null; state.mapPoint = null;
+  state.mapAttribution = ""; state.mapHasTiles = false;
+  refreshLiveMap();
+}
+function syncMapToEffective(force){
+  var loc = effLoc();
+  if (!loc){ clearMap(); return; }
+  if (force || !state.mapPoint ||
+      distanceM(state.mapPoint.lat, state.mapPoint.lon, loc.lat, loc.lon) > 5){
+    prepareMap(loc.lat, loc.lon);
+  } else {
+    refreshLiveMap();
+  }
+}
+/* Called after any location change: map, overlay, persistence, re-stamp */
+function locationChanged(){
+  syncMapToEffective(false);
+  updateOverlay();
+  persistSession();
+  scheduleRestamp();
+}
+
+/* ---------- OpenStreetMap place parsing / geocoding / search ---------- */
+function parsePlace(data){
+  var a = (data && data.address) || {};
+  var city = a.city || a.town || a.village || a.municipality || a.county || a.state_district || "";
+  var stateName = a.state || "";
+  var country = a.country || "";
+  var flag = flagEmoji(a.country_code || "");
+  var headParts = [];
+  [city, stateName, country].forEach(function(p){
+    if (p && headParts.indexOf(p) === -1) headParts.push(p);
+  });
+  var headline = headParts.join(", ") || "GPS location";
+  if (flag) headline += " " + flag;
+  var street = [a.house_number, a.road].filter(Boolean).join(" ");
+  var locality = a.suburb || a.neighbourhood || a.quarter || "";
+  var addrParts = [];
+  if (street) addrParts.push(street);
+  if (locality && locality !== city) addrParts.push(locality);
+  if (city) addrParts.push(city);
+  var stateZip = [stateName, a.postcode].filter(Boolean).join(" ");
+  if (stateZip) addrParts.push(stateZip);
+  if (country) addrParts.push(country);
+  var address = addrParts.join(", ") ||
+    (data && data.display_name ? data.display_name : "Address lookup unavailable");
+  return {
+    headline: headline, address: address,
+    place: headParts.slice(0,2).join(", ") || city || country || "GPS location",
+    cc: (a.country_code || "").toUpperCase()
+  };
+}
+function nominatimFetch(url){
+  var ctrl = ("AbortController" in window) ? new AbortController() : null;
+  var timeout = setTimeout(function(){ if (ctrl) ctrl.abort(); }, 9000);
+  return fetch(url, ctrl ? { signal: ctrl.signal } : {})
+    .then(function(r){
+      clearTimeout(timeout);
+      if (!r.ok) throw new Error("lookup " + r.status);
+      return r.json();
+    })
+    .catch(function(err){ clearTimeout(timeout); throw err; });
+}
+var geoTimer = null;
+function scheduleGeocode(lat, lon){
+  clearTimeout(geoTimer);
+  geoTimer = setTimeout(function(){ reverseGeocode(lat, lon); }, 600);
+}
+function reverseGeocode(lat, lon){
+  state.geoPoint = { lat:lat, lon:lon };
+  var url = "https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&addressdetails=1&lat=" +
+    encodeURIComponent(lat) + "&lon=" + encodeURIComponent(lon);
+  nominatimFetch(url).then(function(data){
+    state.geo = parsePlace(data);
+    persistSession();
+    if (!state.mock && !state.manual){ updateOverlay(); scheduleRestamp(); }
+  }).catch(function(){
+    if (!state.geo && !state.mock && !state.manual) updateOverlay();
+  });
+}
+function reverseGeocodeManual(lat, lon){
+  var url = "https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&addressdetails=1&lat=" +
+    encodeURIComponent(lat) + "&lon=" + encodeURIComponent(lon);
+  nominatimFetch(url).then(function(data){
+    if (!state.manual || state.manual.lat !== lat || state.manual.lon !== lon) return;
+    var parsed = parsePlace(data);
+    state.manual.headline = parsed.headline;
+    state.manual.address = parsed.address;
+    state.manual.place = parsed.place;
+    state.manual.cc = parsed.cc;
+    locationChanged();
+    toast("Address found: " + parsed.place);
+  }).catch(function(){
+    toast("Coordinates set. The address lookup did not answer — the stamp will show your coordinates.");
+  });
+}
+/* Manual place search */
+var searchTimer = null, searchToken = 0;
+els.searchInput.addEventListener("input", function(){
+  clearTimeout(searchTimer);
+  var q = els.searchInput.value.trim();
+  if (q.length < 3){
+    els.searchResults.innerHTML = "";
+    els.searchStatus.textContent = q ? "Keep typing — at least 3 characters." : "";
+    return;
+  }
+  els.searchStatus.textContent = "Searching…";
+  searchTimer = setTimeout(function(){ runSearch(q); }, 550);
+});
+function runSearch(q){
+  var token = ++searchToken;
+  var url = "https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=6&q=" +
+    encodeURIComponent(q);
+  nominatimFetch(url).then(function(results){
+    if (token !== searchToken) return;
+    state.searchResults = Array.isArray(results) ? results : [];
+    renderSearchResults();
+  }).catch(function(){
+    if (token !== searchToken) return;
+    els.searchResults.innerHTML = "";
+    els.searchStatus.textContent =
+      "Search did not answer. Check your connection and try again, or type latitude and longitude below.";
+  });
+}
+function renderSearchResults(){
+  els.searchResults.innerHTML = "";
+  if (!state.searchResults.length){
+    els.searchStatus.textContent = "No places found. Try adding the town or state, e.g. “Itele, Ogun State”.";
+    return;
+  }
+  els.searchStatus.textContent = "Tap the correct place:";
+  state.searchResults.forEach(function(result, i){
+    var parsed = parsePlace(result);
+    var btn = document.createElement("button");
+    btn.type = "button"; btn.className = "search-result";
+    btn.setAttribute("role", "option");
+    var head = document.createElement("div"); head.className = "r-head";
+    head.textContent = parsed.headline;
+    var addr = document.createElement("div"); addr.className = "r-addr";
+    addr.textContent = result.display_name || parsed.address;
+    btn.appendChild(head); btn.appendChild(addr);
+    btn.addEventListener("click", function(){ pickSearchResult(i); });
+    els.searchResults.appendChild(btn);
+  });
+}
+function setManualLocation(manual, message){
+  state.manual = manual;
+  state.preferLiveOnNextFix = false;
+  els.manualLat.value = String(manual.lat);
+  els.manualLon.value = String(manual.lon);
+  locationChanged();
+  if (message) toast(message);
+}
+function pickSearchResult(i){
+  var result = state.searchResults[i];
+  if (!result) return;
+  var lat = parseFloat(result.lat), lon = parseFloat(result.lon);
+  if (!isFinite(lat) || !isFinite(lon)){ toast("That result has no coordinates. Try another."); return; }
+  var parsed = parsePlace(result);
+  els.searchResults.innerHTML = "";
+  els.searchStatus.textContent = "";
+  els.searchInput.value = parsed.place;
+  setManualLocation({
+    lat:lat, lon:lon, headline:parsed.headline, address:parsed.address,
+    place:parsed.place, cc:parsed.cc
+  }, state.mock
+    ? "Manual location saved — mock is overriding it until you clear mock in Developer."
+    : "Location set: " + parsed.place + ". Your address is now in the stamp.");
+}
+els.manualCoordsBtn.addEventListener("click", function(){
+  var lat = Number(els.manualLat.value.trim());
+  var lon = Number(els.manualLon.value.trim());
+  if (!els.manualLat.value.trim() || !isFinite(lat) || lat < -90 || lat > 90){
+    toast("Latitude must be a number between -90 and 90, for example 6.599652.");
+    els.manualLat.focus(); return;
+  }
+  if (!els.manualLon.value.trim() || !isFinite(lon) || lon < -180 || lon > 180){
+    toast("Longitude must be a number between -180 and 180, for example 3.210223.");
+    els.manualLon.focus(); return;
+  }
+  setManualLocation({
+    lat:lat, lon:lon, headline:"Manual location",
+    address:"Lat " + lat.toFixed(6) + "°, Long " + lon.toFixed(6) + "° — looking up address…",
+    place: lat.toFixed(5) + ", " + lon.toFixed(5), cc:""
+  }, "Coordinates set — looking up the address…");
+  reverseGeocodeManual(lat, lon);
+});
+els.clearManualBtn.addEventListener("click", function(){
+  state.manual = null;
+  els.searchInput.value = "";
+  els.manualLat.value = ""; els.manualLon.value = "";
+  els.searchResults.innerHTML = ""; els.searchStatus.textContent = "";
+  locationChanged();
+  toast(hasRealGps() ? "Manual location cleared — back to live GPS."
+    : "Manual location cleared. Tap Enable Location or set a new one.");
+});
+
+/* ---------- live GPS ---------- */
+var watchId = null;
+function onPosition(pos){
+  var lat = pos.coords.latitude, lon = pos.coords.longitude;
+  var first = !hasRealGps() || state.gps.restored;
+  var moved = hasRealGps() ? distanceM(state.gps.lat, state.gps.lon, lat, lon) : Infinity;
+  state.gps = { status:"locked", lat:lat, lon:lon,
+    acc:pos.coords.accuracy || null, restored:false };
+  if (state.preferLiveOnNextFix && state.manual && !state.mock){
+    state.manual = null;
+    state.preferLiveOnNextFix = false;
+    els.searchInput.value = ""; els.manualLat.value = ""; els.manualLon.value = "";
+    toast("Live GPS locked — manual location cleared.");
+  }
+  if (!state.mock && !state.manual){
+    if (first || !state.mapPoint || distanceM(state.mapPoint.lat, state.mapPoint.lon, lat, lon) > 20){
+      prepareMap(lat, lon);
+    }
+    if (first || !state.geoPoint || distanceM(state.geoPoint.lat, state.geoPoint.lon, lat, lon) > 30){
+      scheduleGeocode(lat, lon);
+    }
+    if (first || moved > 10) scheduleRestamp();
+  }
+  if (first || moved > 5) persistSession();
+  if (first) refreshDiagnostics();
+  updateOverlay();
+}
+function onPositionError(err){
+  setLastError("Location", err);
+  refreshDiagnostics();
+  if (hasRealGps() && !state.gps.restored) return;
+  if (err && err.code === 1) state.gps.status = "denied";
+  else if (err && err.code === 2) state.gps.status = "unavailable";
+  else if (!hasRealGps()) state.gps.status = "searching";
+  updateOverlay(); refreshLiveMap();
+}
+/* Called synchronously from the Enable Location tap. Never on page load. */
+function requestLocation(){
+  if (!("geolocation" in navigator)){
+    state.gps.status = "unavailable";
+    setLastError("Location", { name:"NotSupportedError",
+      message:"Geolocation is not supported in this browser." });
+    refreshDiagnostics(); updateOverlay(); refreshLiveMap();
+    toast("Live location is not supported here. Set your location manually in the Location card.");
+    return;
+  }
+  if (state.manual && !state.mock) state.preferLiveOnNextFix = true;
+  if (!hasRealGps() || state.gps.restored) state.gps.status = "searching";
+  if (watchId !== null) navigator.geolocation.clearWatch(watchId);
+  watchId = navigator.geolocation.watchPosition(onPosition, onPositionError, {
+    enableHighAccuracy:true, timeout:20000, maximumAge:5000
+  });
+  navigator.geolocation.getCurrentPosition(onPosition, onPositionError, {
+    enableHighAccuracy:true, timeout:15000, maximumAge:0
+  });
+  updateOverlay();
+  toast(state.mock
+    ? "Looking for live location — MOCK stays on until you clear it in Developer."
+    : "Allow location when the browser asks. If no prompt appears, set your location manually below — it works just as well.");
+}
+[els.retryGpsBtn, els.enableLocBtn, els.enableLocBtn2].forEach(function(btn){
+  btn.addEventListener("click", requestLocation);
+});
+
+/* ---------- camera (live preview / laptop webcam) ---------- */
+function cameraErrorMessage(err){
+  var name = err && err.name;
+  if (!window.isSecureContext){
+    return isPhone
+      ? "The live camera preview only works on a secure (HTTPS) page, and this page is not secure. Use “Take Photo with Phone Camera” instead — it opens your phone's own camera and needs no browser permission."
+      : "The laptop camera only works on a secure (HTTPS) page, and this page is not secure. Use “Choose Photo” to stamp a picture from your files, or open this app directly in Chrome.";
+  }
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+    return isPhone
+      ? "This browser does not support the live camera preview. Use “Take Photo with Phone Camera” instead — it opens your phone's own camera and needs no browser permission."
+      : "This browser does not support webcam access. Use “Choose Photo” to stamp a picture from your files, or open this app directly in Chrome.";
+  }
+  if (name === "NotAllowedError" || name === "SecurityError"){
+    return isPhone
+      ? "The live camera preview is blocked here — the in-app frame this page is opened in stops it before any permission prompt can appear.\nYou do not need it: tap “Take Photo with Phone Camera”. That opens your phone's own camera app, and the stamp is added when the photo comes back.\nIf you still want the live preview, open this app directly in Chrome (Android) or Safari (iPhone), set Camera and Location to Allow in the lock / site-settings icon, reload, and tap Live Preview again."
+      : "The laptop camera is blocked here (" + name + ") — the in-app frame this page is opened in stops it before any permission prompt can appear.\nTwo ways forward: tap “Choose Photo” to stamp a picture from your files, or open this app directly in Chrome on your laptop, set Camera and Location to Allow in the lock / site-settings icon, reload, and tap “Use Laptop Camera” again.";
+  }
+  if (name === "NotFoundError" || name === "OverconstrainedError"){
+    return isPhone
+      ? "No usable camera was found for the live preview. Try “Take Photo with Phone Camera”, or Choose Photo."
+      : "No webcam was found on this laptop. Use “Choose Photo” to stamp a picture from your files.";
+  }
+  if (name === "NotReadableError"){
+    return "The camera could not be read — another app may be using it. Close other camera apps, then try again.";
+  }
+  return "The camera could not start (" + (name || "unknown error") + "). " +
+    (isPhone ? "Use “Take Photo with Phone Camera” instead."
+             : "Use “Choose Photo”, or open this app directly in Chrome.") +
+    " The Developer panel shows the exact error.";
+}
+function stopStream(){
+  if (state.stream){
+    state.stream.getTracks().forEach(function(t){ t.stop(); });
+    state.stream = null;
+  }
+  els.video.srcObject = null;
+  els.video.classList.remove("on");
+  els.placeholder.style.display = "flex";
+  els.switchBtn.classList.remove("show");
+  els.shutterBtn.disabled = true;
+  els.switchBtn2.disabled = true;
+  updateCaptureButtons();
+}
+function setCameraButtons(starting){
+  [els.startBtn, els.enableCamBtn2].forEach(function(btn){
+    btn.disabled = starting;
+    setLabel(btn, starting ? "Starting…" : "Live Preview");
+  });
+  if (!isPhone){
+    els.takePhotoBtn.disabled = starting;
+    els.takePhotoBtn2.disabled = starting;
+    if (starting){
+      setLabel(els.takePhotoBtn, "Starting camera…");
+      setLabel(els.takePhotoBtn2, "Starting camera…");
+    } else updateCaptureButtons();
+  }
+}
+function updateCaptureButtons(){
+  if (isPhone){
+    setLabel(els.takePhotoBtn, "Take Photo with Phone Camera");
+    setLabel(els.takePhotoBtn2, "Take Photo with Phone Camera");
+    setLabel(els.retakeBtn, "Retake with Phone Camera");
+  } else {
+    var label = state.stream ? "Take Photo" : "Use Laptop Camera";
+    setLabel(els.takePhotoBtn, label);
+    setLabel(els.takePhotoBtn2, label);
+    setLabel(els.retakeBtn, "Retake with Laptop Camera");
+  }
+}
+/* Called synchronously from a tap so the browser shows its prompt. */
+function startCamera(force){
+  if (state.starting) return;
+  if (state.stream && !force){
+    els.stage.scrollIntoView({ behavior:"smooth", block:"center" });
+    toast(isPhone ? "Camera is already on." : "Webcam is on — tap the green shutter button.");
+    return;
+  }
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+    var unsupported = { name:"NotSupportedError",
+      message:"navigator.mediaDevices.getUserMedia is not available." };
+    setLastError("Camera", unsupported);
+    refreshDiagnostics();
+    els.camError.textContent = cameraErrorMessage(unsupported);
+    els.camError.classList.add("show");
+    els.stage.scrollIntoView({ behavior:"smooth", block:"center" });
+    return;
+  }
+  state.starting = true;
+  setCameraButtons(true);
+  stopStream();
+  state.starting = true; setCameraButtons(true);
+  var constraints = {
+    video: { facingMode:{ ideal: state.facing },
+      width:{ ideal:1920 }, height:{ ideal:1440 } },
+    audio:false
+  };
+  navigator.mediaDevices.getUserMedia(constraints)
+    .catch(function(err){
+      if (err && (err.name === "OverconstrainedError" || err.name === "NotFoundError")){
+        return navigator.mediaDevices.getUserMedia({ video:true, audio:false });
+      }
+      throw err;
+    })
+    .then(function(stream){
+      state.stream = stream;
+      els.video.srcObject = stream;
+      els.video.classList.add("on");
+      els.video.classList.toggle("mirror", state.facing === "user");
+      els.placeholder.style.display = "none";
+      els.camError.classList.remove("show");
+      if (isPhone) els.switchBtn.classList.add("show");
+      els.switchBtn2.disabled = !isPhone;
+      els.shutterBtn.disabled = false;
+      refreshDiagnostics();
+      updateCaptureButtons();
+      updateOverlay();
+      els.stage.scrollIntoView({ behavior:"smooth", block:"center" });
+      if (!isPhone) toast("Webcam on — tap the green shutter button to take the photo.");
+    })
+    .catch(function(err){
+      setLastError("Camera", err);
+      refreshDiagnostics();
+      els.placeholder.style.display = "flex";
+      els.camError.textContent = cameraErrorMessage(err);
+      els.camError.classList.add("show");
+      els.shutterBtn.disabled = true;
+      els.stage.scrollIntoView({ behavior:"smooth", block:"center" });
+      updateOverlay();
+    })
+    .then(function(){
+      state.starting = false;
+      setCameraButtons(false);
+      updateCaptureButtons();
+    });
+}
+function switchCamera(){
+  state.facing = state.facing === "environment" ? "user" : "environment";
+  if (state.stream) startCamera(true);
+  else toast(state.facing === "user"
+    ? "Front camera selected — tap Live Preview."
+    : "Rear camera selected — tap Live Preview.");
+}
+els.switchBtn.addEventListener("click", switchCamera);
+els.switchBtn2.addEventListener("click", switchCamera);
+els.startBtn.addEventListener("click", function(){ startCamera(false); });
+els.enableCamBtn2.addEventListener("click", function(){ startCamera(false); });
+
+/* ---------- device-aware capture buttons ----------
+   Phone: primary opens the phone's own camera app (native capture).
+   Laptop: primary opens the webcam here; Choose Photo opens files.
+   A button labelled camera never silently opens a file manager. */
+function setupDeviceUI(){
+  document.body.classList.add(isPhone ? "is-phone" : "is-desktop");
+  if (isPhone){
+    els.placeholderText.textContent =
+      "Use your phone's own camera — no browser camera permission needed. The stamp is added when the photo comes back, and your photo is kept safe if the app reloads.";
+    setLabel(els.selfieBtn, "Selfie");
+    setLabel(els.selfieBtn2, "Selfie (front camera)");
+    setLabel(els.startBtn, "Live Preview");
+    setLabel(els.enableCamBtn2, "Live Preview");
+    setLabel(els.placeholderUploadBtn, "Choose Photo");
+    els.captureHint.innerHTML =
+      "<strong>Take Photo</strong> opens your phone's own camera app, so it works even when this frame blocks the live preview. " +
+      "<strong>Choose Photo</strong> stamps a picture already on your phone, using the location and time set here. " +
+      "<strong>Live Preview</strong> is optional, for browsers that allow it. " +
+      "Your photo and settings are saved on this device as you go, so coming back from the camera never means starting again.";
+  } else {
+    els.placeholderText.textContent =
+      "Use your laptop webcam right here, or choose a photo from your files. The stamp is added automatically.";
+    setLabel(els.selfieBtn, "Choose Photo");
+    els.startBtn.classList.add("hide");
+    els.placeholderUploadBtn.classList.add("hide");
+    els.selfieBtn2.classList.add("hide");
+    els.enableCamBtn2.classList.add("hide");
+    els.switchBtn2.classList.add("hide");
+    els.captureHint.innerHTML =
+      "<strong>Use Laptop Camera</strong> opens your webcam here in the app — then tap the green shutter button. " +
+      "<strong>Choose Photo</strong> opens your file manager to stamp a picture you already have. " +
+      "If the webcam is blocked inside this frame, open the app directly in Chrome, or use Choose Photo.";
+  }
+  setLabel(els.uploadBtn, "Choose Photo");
+  updateCaptureButtons();
+}
+function primaryCapture(){
+  if (isPhone){ openNativeCapture(els.captureInput); return; }
+  if (state.stream){ captureFromVideo(); return; }
+  startCamera(false);
+}
+els.takePhotoBtn.addEventListener("click", primaryCapture);
+els.takePhotoBtn2.addEventListener("click", primaryCapture);
+els.selfieBtn.addEventListener("click", function(){
+  if (isPhone) openNativeCapture(els.selfieInput);
+  else els.fileInput.click();
+});
+els.selfieBtn2.addEventListener("click", function(){ openNativeCapture(els.selfieInput); });
+els.placeholderUploadBtn.addEventListener("click", function(){ els.fileInput.click(); });
+els.uploadBtn.addEventListener("click", function(){ els.fileInput.click(); });
+els.retakeBtn.addEventListener("click", function(){
+  if (isPhone){ openNativeCapture(els.captureInput); return; }
+  if (state.stream){ captureFromVideo(); return; }
+  startCamera(false);
+});
+els.shutterBtn.addEventListener("click", captureFromVideo);
+
+/* Before the phone camera opens: save everything, free memory, so a
+   reload while backgrounded restores instead of restarting. */
+function openNativeCapture(input){
+  state.captureInProgress = Date.now();
+  persistSession();
+  stopStream();
+  tileCache = {};
+  releaseGalleryUrls();
+  if (state.captured && state.captured.url){
+    URL.revokeObjectURL(state.captured.url);
+    state.captured = null;
+  }
+  input.click();
+}
+function nativeCaptureReturned(){
+  state.captureInProgress = null;
+  persistSession();
+  loadGallery();
+}
+[els.captureInput, els.selfieInput].forEach(function(input){
+  input.addEventListener("change", function(){
+    var file = input.files && input.files[0];
+    input.value = "";
+    nativeCaptureReturned();
+    if (!file){
+      scheduleRestamp();
+      toast("No photo came back — your settings and draft are still here.");
+      return;
+    }
+    handlePhotoFile(file, new Date(), "Phone camera");
+  });
+  input.addEventListener("cancel", function(){
+    nativeCaptureReturned();
+    scheduleRestamp();
+    toast("Camera closed — your settings and draft are still here.");
+  });
+});
+els.fileInput.addEventListener("change", function(){
+  var file = els.fileInput.files && els.fileInput.files[0];
+  els.fileInput.value = "";
+  if (file) handlePhotoFile(file, new Date(), "Chosen photo");
+});
+els.devFileInput.addEventListener("change", function(){
+  var file = els.devFileInput.files && els.devFileInput.files[0];
+  els.devFileInput.value = "";
+  if (!file) return;
+  state.devFlow = true;
+  els.devPanel.open = true;
+  persistSession();
+  handlePhotoFile(file, new Date(), "Developer picture", function(){
+    toast("Picture added. Now type the mock location details — the stamp updates live.");
+    els.devPanel.scrollIntoView({ behavior:"smooth", block:"start" });
+    setTimeout(function(){ els.mockCity.focus(); }, 450);
+  });
+});
+els.devAddBtn.addEventListener("click", function(){ els.devFileInput.click(); });
+
+/* ---------- stamp drawing (exact template layout) ---------- */
+function wrapLines(ctx, text, maxW, maxLines){
+  var words = String(text).split(/\s+/).filter(Boolean);
+  var lines = [], line = "";
+  for (var i = 0; i < words.length; i++){
+    var test = line ? line + " " + words[i] : words[i];
+    if (ctx.measureText(test).width <= maxW || !line){
+      line = test;
+    } else {
+      lines.push(line);
+      line = words[i];
+      if (lines.length === maxLines) break;
+    }
+  }
+  if (lines.length < maxLines && line) lines.push(line);
+  if (!lines.length) lines.push("");
+  var joined = lines.join(" ");
+  if (joined.length < String(text).trim().length ||
+      ctx.measureText(lines[lines.length-1]).width > maxW){
+    var last = lines[lines.length-1];
+    while (last.length > 1 && ctx.measureText(last + "…").width > maxW){
+      last = last.slice(0, -1).trimEnd();
+    }
+    lines[lines.length-1] = last + "…";
+  }
+  return lines;
+}
+function fitFont(ctx, text, maxW, basePx, weight){
+  var px = basePx;
+  ctx.font = weight + " " + px + "px system-ui, 'Segoe UI', Roboto, sans-serif";
+  while (px > basePx*0.62 && ctx.measureText(text).width > maxW){
+    px -= basePx*0.03;
+    ctx.font = weight + " " + px + "px system-ui, 'Segoe UI', Roboto, sans-serif";
+  }
+  return px;
+}
+function drawStamp(ctx, W, H, content){
+  var u = Math.min(W, H * 0.8);
+  var margin = u * 0.03, gap = u * 0.025;
+  var mapW = u * 0.27;
+  var panelX = margin + mapW + gap;
+  var panelW = W - margin - panelX;
+  var padX = u * 0.028, padY = u * 0.026;
+  var textW = panelW - padX*2;
+  var headPx = u * 0.0405, bodyPx = u * 0.0275;
+  var headLH = headPx * 1.18, bodyLH = bodyPx * 1.34;
+  ctx.textBaseline = "top"; ctx.textAlign = "left";
+  ctx.font = "700 " + headPx + "px system-ui, 'Segoe UI', Roboto, sans-serif";
+  var headLines = wrapLines(ctx, content.headline, textW, 2);
+  ctx.font = "400 " + bodyPx + "px system-ui, 'Segoe UI', Roboto, sans-serif";
+  var addrLines = wrapLines(ctx, content.address, textW, 2);
+  var single = [content.latLong, content.dateLine, "Note : " + content.note];
+  var panelH = padY*2 + headLines.length*headLH +
+    (addrLines.length + single.length)*bodyLH + u*0.004*(addrLines.length + single.length);
+  var panelY = H - margin - panelH;
+  var mapY = H - margin - mapW;
+  paintMapThumb(ctx, margin, mapY, mapW, mapW);
+  ctx.save();
+  ctx.shadowColor = "rgba(0,0,0,.35)"; ctx.shadowBlur = u*0.012; ctx.shadowOffsetY = u*0.004;
+  ctx.fillStyle = "rgba(0,0,0,.62)";
+  roundRect(ctx, panelX, panelY, panelW, panelH, u*0.022);
+  ctx.fill();
+  ctx.restore();
+  var badgePx = u * 0.027;
+  ctx.font = "600 " + badgePx + "px system-ui, 'Segoe UI', Roboto, sans-serif";
+  var badgeText = content.badge || "GPS Camera";
+  var iconW = badgePx * 1.25, badgePadX = u*0.02, badgePadY = u*0.011;
+  var badgeW = badgePadX*2 + iconW + u*0.012 + ctx.measureText(badgeText).width;
+  var badgeH = badgePx + badgePadY*2;
+  var badgeX = panelX + panelW - badgeW;
+  var badgeY = panelY - badgeH - u*0.014;
+  ctx.fillStyle = "rgba(0,0,0,.72)";
+  roundRect(ctx, badgeX, badgeY, badgeW, badgeH, u*0.016);
+  ctx.fill();
+  drawPin(ctx, badgeX + badgePadX + iconW/2, badgeY + badgeH - badgePadY*0.9,
+    badgePx*1.05, "#1fce8a");
+  ctx.fillStyle = "#fff"; ctx.textBaseline = "middle";
+  ctx.fillText(badgeText, badgeX + badgePadX + iconW + u*0.012, badgeY + badgeH/2 + 1);
+  ctx.textBaseline = "top";
+  var x = panelX + padX, y = panelY + padY;
+  ctx.fillStyle = "#fff";
+  ctx.font = "700 " + headPx + "px system-ui, 'Segoe UI', Roboto, sans-serif";
+  headLines.forEach(function(l){ ctx.fillText(l, x, y); y += headLH; });
+  ctx.font = "400 " + bodyPx + "px system-ui, 'Segoe UI', Roboto, sans-serif";
+  addrLines.forEach(function(l){ ctx.fillText(l, x, y + u*0.004); y += bodyLH + u*0.004; });
+  single.forEach(function(l){
+    fitFont(ctx, l, textW, bodyPx, "400");
+    ctx.fillText(l, x, y + u*0.004);
+    y += bodyLH + u*0.004;
+    ctx.font = "400 " + bodyPx + "px system-ui, 'Segoe UI', Roboto, sans-serif";
+  });
+}
+function makeFilename(d){
+  return "GPS_" + d.getFullYear() + pad(d.getMonth()+1) + pad(d.getDate()) + "_" +
+    pad(d.getHours()) + pad(d.getMinutes()) + pad(d.getSeconds()) + ".jpg";
+}
+
+/* ---------- IndexedDB: gallery + draft original (on-device only) ---------- */
+var DB_NAME = "gps-camera";
+function openDb(){
+  return new Promise(function(resolve, reject){
+    if (!("indexedDB" in window)){ reject(new Error("no indexeddb")); return; }
+    var req = indexedDB.open(DB_NAME, 2);
+    req.onupgradeneeded = function(){
+      var db = req.result;
+      if (!db.objectStoreNames.contains("photos")){
+        db.createObjectStore("photos", { keyPath:"id", autoIncrement:true });
+      }
+      if (!db.objectStoreNames.contains("draft")){
+        db.createObjectStore("draft", { keyPath:"id" });
+      }
+    };
+    req.onsuccess = function(){ resolve(req.result); };
+    req.onerror = function(){ reject(req.error); };
+  });
+}
+function dbOp(storeName, mode, fn){
+  return openDb().then(function(db){
+    return new Promise(function(resolve, reject){
+      var tx = db.transaction(storeName, mode);
+      var req = fn(tx.objectStore(storeName));
+      tx.oncomplete = function(){ db.close(); resolve(req && req.result); };
+      tx.onerror = function(){ db.close(); reject(tx.error); };
+      tx.onabort = function(){ db.close(); reject(tx.error || new Error("aborted")); };
+    });
+  });
+}
+function saveDraft(){
+  if (!state.originalCanvas || !state.draftMeta) return;
+  var meta = state.draftMeta;
+  state.originalCanvas.toBlob(function(blob){
+    if (!blob) return;
+    dbOp("draft", "readwrite", function(store){
+      return store.put({ id:"current", blob:blob, createdAt:meta.createdAt,
+        source:meta.source });
+    }).then(function(){ refreshDiagnostics(); })
+      .catch(function(){ /* draft stays in memory for this session */ });
+  }, "image/jpeg", 0.92);
+}
+function restoreDraft(){
+  return dbOp("draft", "readonly", function(store){ return store.get("current"); })
+    .then(function(rec){
+      if (!rec || !rec.blob){
+        if (restoredCaptureAt){
+          showWelcome("Welcome back",
+            "Your settings were restored. Your photo did not come back from the camera " +
+            "that time — tap " + (isPhone ? "Take Photo with Phone Camera" : "Use Laptop Camera") +
+            " to try again. Nothing else was lost.");
+        }
+        return;
+      }
+      return decodeToCanvas(rec.blob).then(function(canvas){
+        setWorkingPhoto(canvas, rec.source || "Restored photo",
+          new Date(rec.createdAt || Date.now()), { restored:true });
+        showWelcome("Welcome back — your photo and settings were restored",
+          restoredCaptureAt
+            ? "The app reloaded while you were in the camera, but nothing was lost. " +
+              "Your draft photo, note and location are exactly as you left them — " +
+              "check the stamp below, then download or share."
+            : "Your draft photo, note and location are exactly as you left them. " +
+              "Change anything and the stamp updates on the same photo.");
+      });
+    })
+    .catch(function(){
+      if (restoredCaptureAt){
+        showWelcome("Welcome back",
+          "Your settings were restored. If your photo did not come back from the camera, " +
+          "take it again — everything else is as you left it.");
+      }
+    })
+    .then(function(){
+      state.captureInProgress = null;
+      persistSession();
+      refreshDiagnostics();
+    });
+}
+function showWelcome(title, text){
+  els.welcomeTitle.textContent = title;
+  els.welcomeText.textContent = text;
+  els.welcomeBanner.classList.add("show");
+}
+els.welcomeDismiss.addEventListener("click", function(){
+  els.welcomeBanner.classList.remove("show");
+});
+
+/* ---------- working photo: original kept, stamp re-drawn on change ---------- */
+function decodeToCanvas(file){
+  /* EXIF orientation honoured; longest side capped at 2560px so phones
+     do not run out of memory stamping full-resolution photos. */
+  function toCanvas(source, w, h){
+    var maxEdge = 2560;
+    var scale = Math.min(1, maxEdge / Math.max(w, h));
+    var canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(w * scale));
+    canvas.height = Math.max(1, Math.round(h * scale));
+    canvas.getContext("2d").drawImage(source, 0, 0, canvas.width, canvas.height);
+    return canvas;
+  }
+  if (window.createImageBitmap){
+    return createImageBitmap(file, { imageOrientation:"from-image" })
+      .then(function(bmp){
+        var canvas = toCanvas(bmp, bmp.width, bmp.height);
+        if (bmp.close) bmp.close();
+        return canvas;
+      })
+      .catch(function(){ return viaImg(); });
+  }
+  return viaImg();
+  function viaImg(){
+    return new Promise(function(resolve, reject){
+      var url = URL.createObjectURL(file);
+      var img = new Image();
+      img.onload = function(){
+        var canvas = toCanvas(img, img.naturalWidth, img.naturalHeight);
+        URL.revokeObjectURL(url);
+        resolve(canvas);
+      };
+      img.onerror = function(){ URL.revokeObjectURL(url); reject(new Error("decode")); };
+      img.src = url;
+    });
+  }
+}
+function handlePhotoFile(file, when, source, after){
+  toast("Adding your photo…");
+  decodeToCanvas(file).then(function(canvas){
+    setWorkingPhoto(canvas, source, when, {});
+    if (!effLoc()){
+      toast("Photo saved as your draft. Now set your location below — the stamp will update on this photo automatically.");
+    }
+    if (after) after();
+  }).catch(function(){
+    toast("That file could not be read as a photo. Try a JPEG or PNG picture.");
+  });
+}
+function setWorkingPhoto(canvas, source, when, opts){
+  opts = opts || {};
+  state.originalCanvas = canvas;
+  state.draftMeta = { createdAt: when.getTime(), source: source };
+  els.workingCard.classList.add("show");
+  els.devPreview.classList.add("show");
+  if (!opts.restored) saveDraft();
+  persistSession();
+  refreshDiagnostics();
+  restampNow();
+  if (!opts.restored && !state.devFlow){
+    els.workingCard.scrollIntoView({ behavior:"smooth", block:"start" });
+  }
+}
+var restampTimer = null, restampToken = 0;
+function scheduleRestamp(){
+  if (!state.originalCanvas) return;
+  clearTimeout(restampTimer);
+  restampTimer = setTimeout(restampNow, 220);
+}
+function restampNow(){
+  if (!state.originalCanvas || !state.draftMeta) return;
+  var token = ++restampToken;
+  var when = new Date(state.draftMeta.createdAt);
+  var content = stampContent(when);
+  var canvas = document.createElement("canvas");
+  canvas.width = state.originalCanvas.width;
+  canvas.height = state.originalCanvas.height;
+  var ctx = canvas.getContext("2d");
+  ctx.drawImage(state.originalCanvas, 0, 0);
+  drawStamp(ctx, canvas.width, canvas.height, content);
+  canvas.toBlob(function(blob){
+    if (!blob || token !== restampToken) return;
+    if (state.captured && state.captured.url) URL.revokeObjectURL(state.captured.url);
+    state.captured = {
+      blob: blob, url: URL.createObjectURL(blob),
+      filename: makeFilename(when), place: content.place,
+      createdAt: when.getTime(), lat: content.lat, lon: content.lon, saved:false
+    };
+    els.workingImg.src = state.captured.url;
+    els.devPreviewImg.src = state.captured.url;
+    els.workingMeta.innerHTML = "";
+    var strong = document.createElement("strong");
+    strong.textContent = content.headline;
+    els.workingMeta.appendChild(strong);
+    var locNote = content.mock ? " · MOCK location (Developer)"
+      : content.locType === "manual" ? " · Manual location"
+      : content.locType === "last-known" ? " · Last known GPS — enable location to refresh"
+      : content.locType === "live" ? " · Live GPS"
+      : " · No location yet — set it below and this stamp updates automatically";
+    els.workingMeta.appendChild(document.createTextNode(
+      " · " + content.dateLine + locNote +
+      " · Draft original saved on this device"));
+    els.saveBtn.disabled = false;
+    setLabel(els.saveBtn, "Save to gallery");
+  }, "image/jpeg", 0.92);
+}
+function captureFromVideo(){
+  var v = els.video;
+  if (!v.videoWidth){ toast("Camera is still warming up — try again in a moment."); return; }
+  var targetAspect = els.stage.clientWidth / els.stage.clientHeight;
+  var sw = v.videoWidth, sh = v.videoHeight;
+  var cropW = sw, cropH = sh;
+  if (sw / sh > targetAspect) cropW = Math.round(sh * targetAspect);
+  else cropH = Math.round(sw / targetAspect);
+  var sx = Math.round((sw - cropW)/2), sy = Math.round((sh - cropH)/2);
+  var scale = Math.min(1, 2560 / Math.max(cropW, cropH));
+  var canvas = document.createElement("canvas");
+  canvas.width = Math.round(cropW * scale);
+  canvas.height = Math.round(cropH * scale);
+  var ctx = canvas.getContext("2d");
+  if (state.facing === "user"){ ctx.translate(canvas.width, 0); ctx.scale(-1, 1); }
+  ctx.drawImage(v, sx, sy, cropW, cropH, 0, 0, canvas.width, canvas.height);
+  setWorkingPhoto(canvas, isPhone ? "Live camera" : "Laptop camera", new Date(), {});
+  if (!effLoc()){
+    toast("Photo saved as your draft. Set your location below — the stamp updates on this photo.");
+  }
+}
+els.clearDraftBtn.addEventListener("click", function(){
+  state.originalCanvas = null;
+  state.draftMeta = null;
+  state.devFlow = false;
+  if (state.captured && state.captured.url) URL.revokeObjectURL(state.captured.url);
+  state.captured = null;
+  els.workingImg.removeAttribute("src");
+  els.devPreviewImg.removeAttribute("src");
+  els.workingCard.classList.remove("show");
+  els.devPreview.classList.remove("show");
+  dbOp("draft", "readwrite", function(store){ return store.delete("current"); })
+    .catch(function(){});
+  refreshDiagnostics();
+  toast("Draft photo cleared from this device.");
+});
+els.noteInput.addEventListener("input", function(){
+  updateOverlay();
+  persistSoon();
+  scheduleRestamp();
+});
+
+/* ---------- download / share / save ---------- */
+function downloadBlob(blob, filename){
+  var url = URL.createObjectURL(blob);
+  var a = document.createElement("a");
+  a.href = url; a.download = filename;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(function(){ URL.revokeObjectURL(url); }, 4000);
+}
+function shareBlob(blob, filename, title){
+  var file = null;
+  try { file = new File([blob], filename, { type:"image/jpeg" }); } catch(e){}
+  if (file && navigator.canShare && navigator.canShare({ files:[file] }) && navigator.share){
+    navigator.share({ files:[file], title: title || "GPS Camera photo" })
+      .catch(function(err){
+        if (err && err.name !== "AbortError") toast("Sharing did not work — use Download instead.");
+      });
+  } else {
+    toast("Sharing files is not supported in this browser — use Download instead.");
+  }
+}
+els.dlBtn.addEventListener("click", function(){
+  if (state.captured) downloadBlob(state.captured.blob, state.captured.filename);
+});
+els.shareBtn.addEventListener("click", function(){
+  if (state.captured) shareBlob(state.captured.blob, state.captured.filename, state.captured.place);
+});
+function galleryError(err, action){
+  if (err && err.name === "QuotaExceededError"){
+    toast("Device storage is full — download and delete some saved photos, then try again.");
+  } else {
+    toast("Could not " + action + " on this device. Download the photo to keep it.");
+  }
+}
+els.saveBtn.addEventListener("click", function(){
+  if (!state.captured || state.captured.saved) return;
+  var rec = { blob:state.captured.blob, filename:state.captured.filename,
+    place:state.captured.place, createdAt:state.captured.createdAt,
+    lat:state.captured.lat, lon:state.captured.lon };
+  els.saveBtn.disabled = true;
+  dbOp("photos", "readwrite", function(store){ return store.add(rec); })
+    .then(function(){
+      if (state.captured) state.captured.saved = true;
+      setLabel(els.saveBtn, "Saved ✓");
+      toast("Saved to your gallery on this device.");
+      loadGallery();
+    })
+    .catch(function(err){
+      els.saveBtn.disabled = false;
+      galleryError(err, "save to the gallery");
+    });
+});
+
+/* ---------- gallery ---------- */
+function releaseGalleryUrls(){
+  state.galleryUrls.forEach(function(u){ URL.revokeObjectURL(u); });
+  state.galleryUrls = [];
+}
+function loadGallery(){
+  dbOp("photos", "readonly", function(store){ return store.getAll(); })
+    .then(function(records){
+      records = (records || []).sort(function(a,b){ return b.createdAt - a.createdAt; });
+      renderGallery(records);
+    })
+    .catch(function(){
+      els.galleryEmpty.textContent =
+        "The on-device gallery is not available in this browser. Use Download to keep your stamped photos.";
+      els.galleryEmpty.style.display = "block";
+      els.galleryMeta.textContent = "";
+    });
+}
+function renderGallery(records){
+  releaseGalleryUrls();
+  els.galleryGrid.innerHTML = "";
+  els.galleryEmpty.style.display = records.length ? "none" : "block";
+  els.galleryMeta.textContent = records.length
+    ? records.length + (records.length === 1 ? " photo" : " photos") : "";
+  els.galleryCount.textContent = records.length;
+  els.galleryCount.classList.toggle("show", records.length > 0);
+  records.forEach(function(rec){
+    var url = URL.createObjectURL(rec.blob);
+    state.galleryUrls.push(url);
+    var btn = document.createElement("button");
+    btn.type = "button"; btn.className = "g-item";
+    btn.setAttribute("aria-label",
+      "Open photo from " + rec.place + ", " + formatShortDate(rec.createdAt));
+    var img = document.createElement("img");
+    img.src = url; img.alt = ""; img.loading = "lazy";
+    var cap = document.createElement("div"); cap.className = "cap";
+    var place = document.createElement("div"); place.className = "place";
+    place.textContent = rec.place;
+    var when = document.createElement("div"); when.className = "when";
+    when.textContent = formatShortDate(rec.createdAt);
+    cap.appendChild(place); cap.appendChild(when);
+    btn.appendChild(img); btn.appendChild(cap);
+    btn.addEventListener("click", function(){ openViewer(rec); });
+    els.galleryGrid.appendChild(btn);
+  });
+}
+var deleteArmed = false, deleteTimer = null;
+function openViewer(rec){
+  state.viewing = rec;
+  if (els.viewerImg.dataset.url) URL.revokeObjectURL(els.viewerImg.dataset.url);
+  var url = URL.createObjectURL(rec.blob);
+  els.viewerImg.dataset.url = url;
+  els.viewerImg.src = url;
+  els.viewerMeta.innerHTML = "";
+  var strong = document.createElement("strong");
+  strong.textContent = rec.place;
+  els.viewerMeta.appendChild(strong);
+  var extra = " · " + formatShortDate(rec.createdAt);
+  if (rec.lat !== null && rec.lat !== undefined && rec.lat !== null){
+    extra += " · Lat " + rec.lat.toFixed(6) + "° Long " + rec.lon.toFixed(6) + "°";
+  } else extra += " · No GPS recorded";
+  els.viewerMeta.appendChild(document.createTextNode(extra));
+  deleteArmed = false;
+  els.vDeleteLabel.textContent = "Delete";
+  els.viewerModal.classList.add("show");
+  els.viewerModal.scrollTop = 0;
+}
+els.vCloseBtn.addEventListener("click", function(){
+  els.viewerModal.classList.remove("show");
+});
+els.vDlBtn.addEventListener("click", function(){
+  if (state.viewing) downloadBlob(state.viewing.blob, state.viewing.filename || "GPS_photo.jpg");
+});
+els.vShareBtn.addEventListener("click", function(){
+  if (state.viewing) shareBlob(state.viewing.blob,
+    state.viewing.filename || "GPS_photo.jpg", state.viewing.place);
+});
+els.vDeleteBtn.addEventListener("click", function(){
+  if (!state.viewing) return;
+  if (!deleteArmed){
+    deleteArmed = true;
+    els.vDeleteLabel.textContent = "Tap again to delete";
+    clearTimeout(deleteTimer);
+    deleteTimer = setTimeout(function(){
+      deleteArmed = false; els.vDeleteLabel.textContent = "Delete";
+    }, 3500);
+    return;
+  }
+  var id = state.viewing.id;
+  dbOp("photos", "readwrite", function(store){ return store.delete(id); })
+    .then(function(){
+      els.viewerModal.classList.remove("show");
+      state.viewing = null;
+      toast("Photo deleted from this device.");
+      loadGallery();
+    })
+    .catch(function(err){ galleryError(err, "delete the photo"); });
+});
+els.galleryBtn.addEventListener("click", function(){
+  els.gallerySection.scrollIntoView({ behavior:"smooth", block:"start" });
+});
+
+/* ---------- developer mock location ---------- */
+function setMockStatus(){
+  els.mockStatus.innerHTML = "";
+  if (state.mock){
+    els.mockStatus.appendChild(document.createTextNode("Mock is "));
+    var strong = document.createElement("strong");
+    strong.textContent = "ON";
+    els.mockStatus.appendChild(strong);
+    els.mockStatus.appendChild(document.createTextNode(
+      " — the stamp uses " + state.mock.place + " (" +
+      state.mock.lat.toFixed(6) + ", " + state.mock.lon.toFixed(6) +
+      "). Editing the fields below updates your photo live. Clear mock to return to your live or manual location."));
+    els.mockApplyBtn.textContent = "Update mock location";
+    els.mockClearBtn.disabled = false;
+  } else {
+    els.mockStatus.appendChild(document.createTextNode("Mock is "));
+    var strong2 = document.createElement("strong");
+    strong2.textContent = "off";
+    els.mockStatus.appendChild(strong2);
+    els.mockStatus.appendChild(document.createTextNode(
+      " — the stamp uses your live or manual location. Add a picture above, then type the mock details and the stamp will update live."));
+    els.mockApplyBtn.textContent = "Use mock location";
+    els.mockClearBtn.disabled = true;
+  }
+}
+function readMockFields(){
+  var city = els.mockCity.value.trim();
+  var stateName = els.mockState.value.trim();
+  var country = els.mockCountry.value.trim();
+  var cc = els.mockCountryCode.value.trim().toUpperCase();
+  var address = els.mockAddress.value.trim();
+  var latText = els.mockLat.value.trim();
+  var lonText = els.mockLon.value.trim();
+  var accText = els.mockAccuracy.value.trim();
+  var errors = [];
+  var lat = Number(latText), lon = Number(lonText);
+  if (!latText || !isFinite(lat)) errors.push("Latitude must be a number, for example 6.599652.");
+  else if (lat < -90 || lat > 90) errors.push("Latitude must be between -90 and 90.");
+  if (!lonText || !isFinite(lon)) errors.push("Longitude must be a number, for example 3.210223.");
+  else if (lon < -180 || lon > 180) errors.push("Longitude must be between -180 and 180.");
+  if (cc && !/^[A-Z]{2}$/.test(cc)) errors.push("Country code must be exactly 2 letters, for example NG.");
+  var acc = null;
+  if (accText){
+    acc = Number(accText);
+    if (!isFinite(acc) || acc < 0) errors.push("Accuracy must be a number of metres, 0 or more.");
+  }
+  if (!city && !address) errors.push("Enter at least a City or a Full address for the stamp.");
+  return { city:city, stateName:stateName, country:country, cc:cc, address:address,
+    lat:lat, lon:lon, acc:acc, errors:errors };
+}
+function applyMock(opts){
+  opts = opts || {};
+  var f = readMockFields();
+  if (f.errors.length){
+    if (!opts.silent){
+      els.mockError.textContent = f.errors.join("\n");
+      els.mockError.classList.add("show");
+    }
+    return false;
+  }
+  els.mockError.classList.remove("show");
+  els.mockError.textContent = "";
+  var headParts = [];
+  [f.city, f.stateName, f.country].forEach(function(part){
+    if (part && headParts.indexOf(part) === -1) headParts.push(part);
+  });
+  var headline = headParts.join(", ") || "Mock location";
+  var flag = flagEmoji(f.cc);
+  if (flag) headline += " " + flag;
+  var coordsChanged = !state.mock ||
+    distanceM(state.mock.lat, state.mock.lon, f.lat, f.lon) > 1;
+  state.mock = {
+    city:f.city, state:f.stateName, country:f.country, cc:f.cc,
+    headline:headline,
+    address: f.address || headParts.join(", ") || "Mock address",
+    place: headParts.slice(0,2).join(", ") || f.city || f.country || "Mock location",
+    lat:f.lat, lon:f.lon, acc:f.acc
+  };
+  state.mockOn = true;
+  if (coordsChanged) prepareMap(f.lat, f.lon);
+  setMockStatus();
+  updateOverlay();
+  persistSession();
+  scheduleRestamp();
+  if (opts.announce){
+    toast("MOCK location on — your photo has been re-stamped. Clear mock to return to live or manual location.");
+  }
+  return true;
+}
+MOCK_FIELDS.forEach(function(id){
+  els[id].addEventListener("input", function(){
+    persistSoon();
+    /* Live re-stamp while typing: once mock is on, or once a picture
+       has been added in Developer, valid edits apply immediately. */
+    if (state.mockOn || state.devFlow) applyMock({ silent:true });
+  });
+});
+els.mockApplyBtn.addEventListener("click", function(){
+  if (applyMock({ announce:true })) state.devFlow = true;
+});
+els.mockClearBtn.addEventListener("click", function(){
+  state.mock = null;
+  state.mockOn = false;
+  state.devFlow = false;
+  els.mockError.classList.remove("show");
+  setMockStatus();
+  locationChanged();
+  toast(state.manual ? "Mock off — back to your manual location. Your typed mock values are kept above."
+    : hasRealGps() ? "Mock off — back to live GPS. Your typed mock values are kept above."
+    : "Mock off. Your typed mock values are kept above.");
+});
+els.devPanel.addEventListener("toggle", function(){
+  persistSoon();
+  if (els.devPanel.open) refreshDiagnostics();
+});
+els.testImageBtn.addEventListener("click", function(){
+  state.devFlow = true;
+  var canvas = document.createElement("canvas");
+  canvas.width = 1080; canvas.height = 1440;
+  var ctx = canvas.getContext("2d");
+  var sky = ctx.createLinearGradient(0, 0, 0, canvas.height);
+  sky.addColorStop(0, "#7db8dd");
+  sky.addColorStop(0.55, "#cfe6ef");
+  sky.addColorStop(0.56, "#7fae6d");
+  sky.addColorStop(1, "#4c7a45");
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = "#f7d154";
+  ctx.beginPath(); ctx.arc(850, 230, 90, 0, Math.PI*2); ctx.fill();
+  ctx.fillStyle = "rgba(255,255,255,.9)";
+  [[260,210,110],[380,190,80],[640,320,90]].forEach(function(cloud){
+    ctx.beginPath();
+    ctx.ellipse(cloud[0], cloud[1], cloud[2], cloud[2]*0.42, 0, 0, Math.PI*2);
+    ctx.fill();
+  });
+  ctx.fillStyle = "rgba(38,74,42,.85)";
+  ctx.beginPath();
+  ctx.moveTo(0, 900);
+  ctx.quadraticCurveTo(360, 740, 720, 880);
+  ctx.quadraticCurveTo(940, 960, 1080, 900);
+  ctx.lineTo(1080, 1440); ctx.lineTo(0, 1440); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = "rgba(0,0,0,.55)";
+  ctx.font = "700 64px system-ui, sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText("TEST IMAGE", canvas.width/2, 560);
+  ctx.font = "400 34px system-ui, sans-serif";
+  ctx.fillText("Placeholder background for stamp preview", canvas.width/2, 620);
+  ctx.textAlign = "left";
+  setWorkingPhoto(canvas, "Test image", new Date(), {});
+  toast("Test image added. Type the mock details — the stamp updates live.");
+});
+
+/* ---------- init: restore everything, request nothing ---------- */
+restoreSession();
+setupDeviceUI();
+if (state.mockOn){
+  if (!applyMock({ silent:true })){ state.mockOn = false; }
+}
+setMockStatus();
+syncMapToEffective(true);
+updateOverlay();
+refreshLiveMap();
+refreshDiagnostics();
+loadGallery();
+restoreDraft();
+setInterval(function(){
+  els.ovDate.textContent = formatStampDate(new Date());
+}, 1000);
+window.addEventListener("pagehide", function(){
+  persistSession();
+  stopStream();
+});
+document.addEventListener("visibilitychange", function(){
+  if (document.visibilityState === "hidden") persistSession();
+});
+})();
+</script>
+</body>
+</html>
