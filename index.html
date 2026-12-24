@@ -116,12 +116,12 @@
   }
   .stamp-panel-wrap{ position:relative; flex:1; min-width:0; }
   .stamp-badge{
-    position:absolute; right:0; bottom:calc(100% + 1.4cqw);
-    display:inline-flex; align-items:center; gap:1.4cqw;
+    position:absolute; right:0; bottom:calc(100% + .5cqw);
+    display:inline-flex; align-items:center; gap:1.2cqw;
     background:rgba(0,0,0,.72); color:#fff; border-radius:1.6cqw;
-    padding:1.1cqw 2.2cqw; font-size:2.7cqw; font-weight:600; white-space:nowrap;
+    padding:1cqw 2cqw; font-size:2.7cqw; font-weight:600; white-space:nowrap;
   }
-  .stamp-badge svg{ width:3.4cqw; height:3.4cqw; color:var(--accent); }
+  .stamp-badge svg{ width:3.25cqw; height:3.25cqw; flex:none; display:block; }
   .stamp-panel{
     background:rgba(0,0,0,.62); border-radius:2.2cqw; color:#fff;
     padding:2.6cqw 2.8cqw; box-shadow:0 2px 14px rgba(0,0,0,.35);
@@ -375,7 +375,32 @@
         <div class="stamp-map"><canvas id="liveMap" width="640" height="640"></canvas></div>
         <div class="stamp-panel-wrap">
           <div class="stamp-badge">
-            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg>
+            <svg viewBox="0 0 48 48" aria-hidden="true" focusable="false">
+              <defs>
+                <linearGradient id="badgeLogoSky" x1="4" y1="2" x2="44" y2="46" gradientUnits="userSpaceOnUse">
+                  <stop offset="0" stop-color="#1597e5"/>
+                  <stop offset=".55" stop-color="#087fc0"/>
+                  <stop offset="1" stop-color="#00a88f"/>
+                </linearGradient>
+                <radialGradient id="badgeLogoLens" cx=".35" cy=".3" r=".85">
+                  <stop offset="0" stop-color="#8fe8ff"/>
+                  <stop offset=".45" stop-color="#1687c9"/>
+                  <stop offset="1" stop-color="#052f4d"/>
+                </radialGradient>
+              </defs>
+              <rect x="1" y="1" width="46" height="46" rx="11" fill="url(#badgeLogoSky)"/>
+              <g fill="none" stroke="#fff" stroke-width="2.1" opacity=".92">
+                <circle cx="23" cy="25" r="16" fill="rgba(255,255,255,.08)"/>
+                <ellipse cx="23" cy="25" rx="7.5" ry="16"/>
+                <ellipse cx="23" cy="25" rx="16" ry="7"/>
+              </g>
+              <circle cx="23" cy="25" r="9.2" fill="#06283d" stroke="#fff" stroke-width="2.4"/>
+              <circle cx="23" cy="25" r="5.6" fill="url(#badgeLogoLens)"/>
+              <circle cx="20.6" cy="22.4" r="1.7" fill="#fff"/>
+              <path d="M37 21.5c-4.8-5-7-8.3-7-11.7a7 7 0 1 1 14 0c0 3.4-2.2 6.7-7 11.7z" fill="#e8322a" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/>
+              <circle cx="37" cy="9.8" r="2.7" fill="#fff"/>
+              <rect x="1" y="1" width="46" height="46" rx="11" fill="none" stroke="rgba(255,255,255,.38)"/>
+            </svg>
             <span id="ovBadgeText">GPS Camera</span>
           </div>
           <div class="stamp-panel">
@@ -1041,6 +1066,52 @@ function roundRect(ctx, x, y, w, h, r){
   ctx.arcTo(x, y, x+w, y, r);
   ctx.closePath();
 }
+function drawBadgeIcon(ctx, x, y, size){
+  var cx = x + size*0.48, cy = y + size*0.52;
+  ctx.save();
+  roundRect(ctx, x, y, size, size, size*0.23);
+  ctx.clip();
+  var sky = ctx.createLinearGradient(x, y, x + size, y + size);
+  sky.addColorStop(0, "#1597e5");
+  sky.addColorStop(0.55, "#087fc0");
+  sky.addColorStop(1, "#00a88f");
+  ctx.fillStyle = sky;
+  ctx.fillRect(x, y, size, size);
+  ctx.strokeStyle = "rgba(255,255,255,.92)";
+  ctx.lineWidth = Math.max(1, size*0.045);
+  ctx.fillStyle = "rgba(255,255,255,.08)";
+  ctx.beginPath(); ctx.arc(cx, cy, size*0.335, 0, Math.PI*2); ctx.fill(); ctx.stroke();
+  ctx.beginPath();
+  ctx.ellipse(cx, cy, size*0.156, size*0.335, 0, 0, Math.PI*2);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.ellipse(cx, cy, size*0.335, size*0.146, 0, 0, Math.PI*2);
+  ctx.stroke();
+  ctx.fillStyle = "#06283d";
+  ctx.strokeStyle = "#fff";
+  ctx.lineWidth = Math.max(1, size*0.05);
+  ctx.beginPath(); ctx.arc(cx, cy, size*0.192, 0, Math.PI*2); ctx.fill(); ctx.stroke();
+  var lens = ctx.createRadialGradient(
+    cx - size*0.045, cy - size*0.055, size*0.012,
+    cx, cy, size*0.125);
+  lens.addColorStop(0, "#8fe8ff");
+  lens.addColorStop(0.45, "#1687c9");
+  lens.addColorStop(1, "#052f4d");
+  ctx.fillStyle = lens;
+  ctx.beginPath(); ctx.arc(cx, cy, size*0.117, 0, Math.PI*2); ctx.fill();
+  ctx.fillStyle = "#fff";
+  ctx.beginPath();
+  ctx.arc(cx - size*0.05, cy - size*0.055, size*0.035, 0, Math.PI*2);
+  ctx.fill();
+  ctx.restore();
+  drawPin(ctx, x + size*0.79, y + size*0.45, size*0.40, "#e8322a");
+  ctx.save();
+  ctx.strokeStyle = "rgba(255,255,255,.38)";
+  ctx.lineWidth = Math.max(1, size*0.022);
+  roundRect(ctx, x, y, size, size, size*0.23);
+  ctx.stroke();
+  ctx.restore();
+}
 function paintMapThumb(ctx, x, y, w, h){
   var loc = effLoc();
   ctx.save();
@@ -1696,18 +1767,18 @@ function drawStamp(ctx, W, H, content){
   var badgePx = u * 0.027;
   ctx.font = "600 " + badgePx + "px system-ui, 'Segoe UI', Roboto, sans-serif";
   var badgeText = content.badge || "GPS Camera";
-  var iconW = badgePx * 1.25, badgePadX = u*0.02, badgePadY = u*0.011;
-  var badgeW = badgePadX*2 + iconW + u*0.012 + ctx.measureText(badgeText).width;
-  var badgeH = badgePx + badgePadY*2;
+  var iconSize = badgePx * 1.2, badgePadX = u*0.02, badgePadY = u*0.01;
+  var badgeGap = u*0.012;
+  var badgeW = badgePadX*2 + iconSize + badgeGap + ctx.measureText(badgeText).width;
+  var badgeH = iconSize + badgePadY*2;
   var badgeX = panelX + panelW - badgeW;
-  var badgeY = panelY - badgeH - u*0.014;
+  var badgeY = panelY - badgeH - u*0.005;
   ctx.fillStyle = "rgba(0,0,0,.72)";
   roundRect(ctx, badgeX, badgeY, badgeW, badgeH, u*0.016);
   ctx.fill();
-  drawPin(ctx, badgeX + badgePadX + iconW/2, badgeY + badgeH - badgePadY*0.9,
-    badgePx*1.05, "#1fce8a");
+  drawBadgeIcon(ctx, badgeX + badgePadX, badgeY + badgePadY, iconSize);
   ctx.fillStyle = "#fff"; ctx.textBaseline = "middle";
-  ctx.fillText(badgeText, badgeX + badgePadX + iconW + u*0.012, badgeY + badgeH/2 + 1);
+  ctx.fillText(badgeText, badgeX + badgePadX + iconSize + badgeGap, badgeY + badgeH/2 + 1);
   ctx.textBaseline = "top";
   var x = panelX + padX, y = panelY + padY;
   ctx.fillStyle = "#fff";
